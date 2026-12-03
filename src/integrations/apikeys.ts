@@ -26,8 +26,15 @@ export interface KeyProvider {
    * 这时改用一次 1 个 token 的对话验证 key（用第一个，尽量是免费的）。
    */
   fallbackModels?: string[]
-  /** 哪些模型免费（这几家的模型列表里没有价格字段） */
+  /**
+   * 哪些模型可能免费（这几家的模型列表里没有价格字段）：只用来「发现」，不能凭它进免费池。
+   * 要按官方价格页写死名字，不要按 flash / lite 之类的字样猜：同名系列里收费的越来越多（§14.53）
+   */
   freeRe?: RegExp
+  /**
+   * 官方在卖、但 GET /models 不列出来的模型（智谱的免费档就不在列表里，直接调用可用，§14.53）：拉完列表后并进去
+   */
+  unlistedModels?: string[]
   /** 国内平台：直连，不走出站代理 */
   direct?: boolean
   /** 地址要用户填（custom；Cloudflare 的地址里带账户 ID） */
@@ -49,7 +56,9 @@ export const KEY_PROVIDERS: KeyProvider[] = [
   // 官方计费规则：「对应的费用将优先从赠送额度中进行扣减」（docs.siliconflow.com/cn/faqs/billing-rules，2026-11-17 核实）
   { id: 'siliconflow', label: '硅基流动 SiliconFlow', base: 'https://api.siliconflow.cn/v1', keyUrl: 'https://cloud.siliconflow.cn/account/ak', listQuery: 'type=text&sub_type=chat', giftFirst: true },
   // 国内大厂的官方 API（2026-10-29 加）：智谱、讯飞星火有长期免费的模型
-  { id: 'zhipu', label: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4', keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', fallbackModels: ['glm-4.7-flash', 'glm-4.6', 'glm-4.5-air'], freeRe: /flash/i, direct: true },
+  // 智谱（§14.53，2026-12-03 官方价格页）：免费的只有 GLM-4.7-Flash（文本）、GLM-4.6V-Flash（视觉），而且 /models 不列它们；
+  // GLM-5.3-Flash、5.3-FlashX、4.6V-FlashX 名字带 flash 但收费
+  { id: 'zhipu', label: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4', keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', fallbackModels: ['glm-4.7-flash', 'glm-4.6', 'glm-4.5-air'], unlistedModels: ['glm-4.7-flash', 'glm-4.6v-flash'], freeRe: /^glm-4\.(7-flash|6v-flash)$/i, direct: true },
   { id: 'spark', label: '讯飞星火', base: 'https://spark-api-open.xf-yun.com/v1', keyUrl: 'https://console.xfyun.cn/services/cbm', fallbackModels: ['lite', 'generalv3', 'pro-128k', 'generalv3.5', 'max-32k', '4.0Ultra'], freeRe: /^lite$/i, direct: true },
   { id: 'qianfan', label: '百度千帆', base: 'https://qianfan.baidubce.com/v2', keyUrl: 'https://console.bce.baidu.com/iam/#/iam/apikey/list', fallbackModels: ['ernie-speed-128k', 'ernie-lite-8k', 'ernie-4.5-turbo-128k', 'deepseek-v3'], freeRe: /^ernie-(speed|lite)/i, direct: true },
   { id: 'ark', label: '火山方舟（豆包大模型）', base: 'https://ark.cn-beijing.volces.com/api/v3', keyUrl: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey', fallbackModels: ['doubao-seed-1-6-flash-250615', 'doubao-seed-1-6-250615', 'deepseek-v3-1-250821'], direct: true },
@@ -218,6 +227,18 @@ async function verifyByChat(provider: KeyProvider, key: string, base: string, pr
 }
 
 export async function fetchKeyModels(provider: KeyProvider, key: string, base: string, proxy: string | null | undefined): Promise<KeyModel[]> {
+  return withUnlisted(provider, await listKeyModels(provider, key, base, proxy))
+}
+
+/** 把官方在卖、列表里却没有的模型并进去（§14.53）。导出给测试 */
+export function withUnlisted(provider: KeyProvider, models: KeyModel[]): KeyModel[] {
+  const extra = (provider.unlistedModels ?? []).filter((id) => !models.some((m) => m.id.toLowerCase() === id.toLowerCase()))
+  if (!extra.length) return models
+  // 和 parseModelList 一样：可能免费的排前面
+  return [...models, ...parseModelList(provider.id, { data: extra.map((id) => ({ id })) })].sort((a, b) => Number(Boolean(b.free)) - Number(Boolean(a.free)) || a.id.localeCompare(b.id))
+}
+
+async function listKeyModels(provider: KeyProvider, key: string, base: string, proxy: string | null | undefined): Promise<KeyModel[]> {
   const url = `${base}/models${provider.listQuery ? `?${provider.listQuery}` : ''}`
   const { status, text } = await keyRequest(provider, key, url, proxy)
   // 有内置列表的平台：列模型不成功（不支持，或这个接口要额外权限）就改用一次短对话验证 key，由它来判断 key 对不对

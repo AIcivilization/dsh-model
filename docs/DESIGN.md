@@ -1140,3 +1140,21 @@ GitHub issue #3（boyingliu01，2026-11-25，附定位和补丁）：装了 Trae
 和「不导入 CLI 登录」（§1.2）不冲突：那条是不把 CLI 的续期令牌复制过来接模型，因为续期令牌会轮换，两边会互相踢掉。这里和桌面 App 一样，每次签到现读 access token、不落盘、不续期，`refresh_token` 根本不读，CLI 的登录不受影响；令牌过期了由 CLI 自己续，下次签到读到新的。只用于签到，不接 Trae 的模型（§1.2 照旧）。
 
 海外区（`region` 不是 CN）的 CLI 登录不当成签到账号：签到接口在 api.trae.cn，签不了，只会天天记失败。登录过期的提示加了一句「用 Trae CLI 的话运行一次 trae-cli」。
+
+### 14.53 智谱：补上 /models 不列的免费档，不再按名字猜 flash（0.38.8）
+
+GitHub issue #5（yan896455089-glitch，2026-12-03）。2026-12-03 在智谱官方价格页（open.bigmodel.cn/pricing）复核：
+- 免费的只有 **GLM-4.7-Flash**（文本，200K）和 **GLM-4.6V-Flash**（视觉），含缓存。
+- **GLM-5.3-Flash**（输入 0.8 / 输出 2.8 元每百万，限时五折）、GLM-5.3-FlashX、GLM-4.6V-FlashX 名字带 Flash，但都收费。
+- issue 里另列的 GLM-4.5-Flash、GLM-4-Flash-250414、GLM-4.1V-Thinking-Flash 在价格页上找不到，不登记。
+
+两个问题：
+1. **免费档列不出来**：智谱的 `GET /models` 只返回收费模型，两款免费的不在里面，但直接调用能用。拉到了列表就不会用内置模型，所以免费池永远收不进智谱的免费档。
+2. **按名字误标**：`freeRe: /flash/i` 把 glm-5.3-flash 系列标成「可能免费」，进了「可能免费、待你核对」，用户照名字确认就会把收费模型放进免费池。
+
+改动：
+- `KeyProvider.unlistedModels`：官方在卖、列表里却没有的模型，拉完列表后并进去（`withUnlisted`，不重复）。智谱是 `glm-4.7-flash`、`glm-4.6v-flash`。
+- 智谱的 `freeRe` 改成只认这两款的全名。规矩：`freeRe` 按官方价格页写死名字，不按 flash / lite 之类的字样猜。
+- 目录：`zhipu-flash` 的 `freeModels` 回填这两款，`verifiedAt` 写 2026-12-03，目录 `updatedAt` 改成 2026-12-03，好让缓存的旧目录被换掉（远程目录跟着 npm 发版更新）。
+- 「可能免费、待你核对」的说明和确认框里加一句：名字不能当依据，带 free / flash / lite 的收费模型越来越多。
+- 已接了智谱 key 的用户：下一轮刷新模型目录（30 分钟内）会按新规则重新标，5.3-Flash 系列不再显示成可能免费。

@@ -95,7 +95,7 @@
 | 类型 | 来源 |
 |---|---|
 | **免费（推荐）** | **硅基流动**（国内直连，实名后部分模型免费）、**Gemini**（能上外网，免费模型里质量最好） |
-| 免费 · 额度少 | **魔搭 ModelScope**（每天约 2000 次）、**智谱 GLM**（Flash 系列免费）、**讯飞星火**（Spark Lite 免费）、腾讯混元（hunyuan-lite）、百度千帆（ERNIE Speed / Lite）、Mistral、NVIDIA、Groq、OpenRouter（`:free` 模型） |
+| 免费 · 额度少 | **魔搭 ModelScope**（每天约 2000 次）、**智谱 GLM**（GLM-4.7-Flash、GLM-4.6V-Flash 免费）、**讯飞星火**（Spark Lite 免费）、腾讯混元（hunyuan-lite）、百度千帆（ERNIE Speed / Lite）、Mistral、NVIDIA、Groq、OpenRouter（`:free` 模型） |
 | 本机 | Ollama、LM Studio：启动后自动出现，不用登录；装在别的机器上点「改地址」 |
 | 订阅 | Codex（ChatGPT Plus / Pro）、Kimi Code、Grok、Muse、Devin：在管理页里登录即可 |
 | 免费 · 每天 | **Cloudflare Workers AI**（每天 1 万 Neurons，超额即停）、**书生 InternLM**（测试期每月送额度）、**商汤日日新 SenseNova**（公测积分池，滚动 5 小时 / 每周上限） |
@@ -161,7 +161,7 @@ dsh-model setup
 | Gemini（Google AI Studio）、Groq | 免费·额度少 | 填免费 API key 即可，每天 / 每分钟有上限 |
 | OpenRouter | 免费·额度少 | 名字带 `:free` 的模型免费（每天约 50 次） |
 | 硅基流动 | 免费·额度少 | 实名认证后部分小模型免费 |
-| 智谱 GLM | 免费·额度少 | Flash 系列（如 GLM-4.7-Flash）免费，国内直连 |
+| 智谱 GLM | 免费·额度少 | GLM-4.7-Flash、GLM-4.6V-Flash 免费（GLM-5.3-Flash 等名字带 Flash 的新模型收费），国内直连 |
 | 讯飞星火 | 免费·额度少 | Spark Lite 免费不限量，每秒 2 次；key 填控制台的 APIPassword |
 | 百度千帆 | 免费·额度少 | ERNIE Speed / Lite 长期免费（限速） |
 | 魔搭 ModelScope | 免费·额度少 | 每天约 2000 次（单个模型另有上限，北京时间 0 点重置），要先绑定阿里云账号；key 填魔搭的访问令牌 |
@@ -242,6 +242,7 @@ dsh · 编辑器 · 脚本 ──Bearer key──▶ 引擎 127.0.0.1:8317/v1（
 - [@jf888123](https://github.com/jf888123)：dsh 里调推理强度（[#1](https://github.com/AIcivilization/dsh-model/issues/1)）
 - [@sirius0427](https://github.com/sirius0427)：Ollama / LM Studio 装在别的机器上时可改地址（[#2](https://github.com/AIcivilization/dsh-model/issues/2)）
 - [@boyingliu01](https://github.com/boyingliu01)：Trae 签到认 Trae CLI 的登录，附了定位和补丁（[#3](https://github.com/AIcivilization/dsh-model/issues/3)）
+- [@yan896455089-glitch](https://github.com/yan896455089-glitch)：智谱免费档列不出来、Flash 名字误标收费模型（[#5](https://github.com/AIcivilization/dsh-model/issues/5)）
 
 有问题或建议，欢迎 [提 issue](https://github.com/AIcivilization/dsh-model/issues)。
 

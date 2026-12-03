@@ -872,7 +872,7 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', style: { ...S.btn, border: 'none', padding: 0, color: C.sub }, onClick: () => setShowPool(!showPool) }, showPool ? L('▾ 收起免费池顺序', '▾ Hide pool order') : L('▸ 看免费池顺序', '▸ Show pool order')),
           h('span', { style: { ...S.meta, ...S.grow, textAlign: 'right' } }, L(`目录 ${data.catalogUpdatedAt}`, `Catalog ${data.catalogUpdatedAt}`))),
         (data.unverified || []).length ? h(UnverifiedList, { items: data.unverified, busy, onAdd: (it) => {
-          if (!window.confirm(L(`你在官网价格页确认过「${it.label} · ${it.model}」是免费的吗？\n\n确认后它会进免费池，模型名也写「免费」。如果它其实收费，用它会花钱。`, `Did you confirm on the official pricing page that "${it.label} · ${it.model}" is free?\n\nIt then joins the free pool and is labelled free. If it is actually paid, using it costs money.`))) return
+          if (!window.confirm(L(`你在官网价格页确认过「${it.label} · ${it.model}」是免费的吗？\n\n名字不能当依据：带 free、flash、lite 的收费模型越来越多（比如智谱 GLM-5.3-Flash 就收费）。\n确认后它会进免费池，模型名也写「免费」。如果它其实收费，用它会花钱。`, `Did you confirm on the official pricing page that "${it.label} · ${it.model}" is free?\n\nA name proves nothing: more and more paid models carry free, flash or lite in their names (Zhipu GLM-5.3-Flash is paid, for one).\nIt then joins the free pool and is labelled free. If it is actually paid, using it costs money.`))) return
           void act(it.alias, 'POST', '/free/model', { alias: it.alias, on: true })
         } }) : null,
         showPool ? h('div', { style: { ...S.card, marginTop: 8, padding: '8px 14px' } },
@@ -1057,7 +1057,7 @@ window.__ModuleLoader__.load({
       return h('div', { style: { ...S.card, padding: '8px 14px', marginTop: 8 } },
         h('button', { type: 'button', 'aria-expanded': open, onClick: () => setOpen(!open), style: { background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 12, color: C.text, textAlign: 'left', width: '100%' } },
           `${open ? '▾' : '▸'} `, h('b', null, L(`可能免费、待你核对（${items.length} 个）`, `May be free, check before adding (${items.length})`)),
-          h('span', { style: { color: C.sub, marginLeft: 6 } }, L('名字或价格看着像免费，但我们找不到官方依据，所以没放进免费池', 'They look free by name or price, but we found no official proof, so they are not in the pool'))),
+          h('span', { style: { color: C.sub, marginLeft: 6 } }, L('名字或价格看着像免费，但我们找不到官方依据，所以没放进免费池。名字不算数，请对照官网价格页', 'They look free by name or price, but we found no official proof, so they are not in the pool. Names prove nothing: check the official pricing page'))),
         open ? items.map((it) => h('div', { key: it.alias, style: { ...S.line, minHeight: 24, fontSize: 12 } },
           h('span', { style: S.grow }, h('b', { style: { fontWeight: 500 } }, it.label), ` · ${it.model}`),
           it.url ? h('a', { href: it.url, target: '_blank', rel: 'noopener noreferrer', style: { ...S.btn, padding: '1px 6px', textDecoration: 'none' } }, L('官网 ↗', 'Site ↗')) : null,

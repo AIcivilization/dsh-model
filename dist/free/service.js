@@ -344,6 +344,7 @@ export class FreePool {
                 ...localized(e),
                 cycle: e.cycle,
                 charges: e.charges,
+                ...(e.kind === 'api' ? { proof: e.pool ?? 'list', ...((e.pool ?? 'list') === 'list' ? { proofModelCount: e.freeModels?.length ?? 0 } : {}) } : {}),
                 gates: e.gates ?? [],
                 ...(e.until ? { until: e.until } : {}),
                 url: e.url,

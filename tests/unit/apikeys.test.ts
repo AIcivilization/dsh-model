@@ -1,12 +1,30 @@
 import { createServer, type Server } from 'node:http'
 import { afterAll, describe, expect, it } from 'vitest'
-import { fetchKeyModels, keyProvider, normalizeBase, parseModelList } from '../../src/integrations/apikeys.js'
+import { fetchKeyModels, keyProvider, normalizeBase, parseModelList, withUnlisted } from '../../src/integrations/apikeys.js'
+import { freeProof } from '../../src/free/pool.js'
+import { activeEntries, loadCatalog } from '../../src/free/catalog.js'
 import { findFreePort } from '../../src/util/port.js'
 
 describe('api-key sources', () => {
   it('strips the Gemini "models/" prefix', () => {
     expect(parseModelList('gemini', { data: [{ id: 'models/gemini-2.5-flash' }] })).toEqual([{ id: 'gemini-2.5-flash' }])
   })
+  it('Zhipu: adds the free models /models leaves out, and only the officially free ones look free (§14.53, #5)', async () => {
+    const zhipu = keyProvider('zhipu')!
+    // 2026-12-03 实测 /models 返回的：全是收费的，免费的两款不在里面
+    const listed = parseModelList('zhipu', { data: ['glm-5.3-flash', 'glm-5.3-flashx', 'glm-5.3-flashx-legal', 'glm-4.6', 'glm-5.3'].map((id) => ({ id })) })
+    expect(listed.filter((m) => m.free)).toEqual([])
+    const all = withUnlisted(zhipu, listed)
+    expect(all.filter((m) => m.free).map((m) => m.id)).toEqual(['glm-4.6v-flash', 'glm-4.7-flash'])
+    expect(all.map((m) => m.id)).toContain('glm-5.3-flash')
+    expect(withUnlisted(zhipu, all)).toEqual(all)
+    // 目录里登记了这两款：能证明免费、进池；5.3-Flash 证明不了
+    const entries = activeEntries(await loadCatalog('/nonexistent-home'))
+    expect(freeProof('zhipu', { id: 'glm-4.7-flash' }, entries, {})?.id).toBe('zhipu-flash')
+    expect(freeProof('zhipu', { id: 'glm-4.6v-flash' }, entries, {})?.id).toBe('zhipu-flash')
+    expect(freeProof('zhipu', { id: 'glm-5.3-flash' }, entries, {})).toBeNull()
+  })
+
   it('marks OpenRouter zero-priced and :free models as free and lists them first', () => {
     const list = parseModelList('openrouter', {
       data: [

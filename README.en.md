@@ -95,7 +95,7 @@ Check-in credits that only work inside a product (Trae, Qoder, MiniMax Code…) 
 | Kind | Sources |
 |---|---|
 | **Free (suggested)** | **SiliconFlow** (reachable from China; some models free after identity verification), **Gemini** (if you can reach Google; the best free models) |
-| Free · limited | **ModelScope** (about 2,000 calls a day), **Zhipu GLM** (the Flash models), **iFlytek Spark** (Spark Lite), Tencent Hunyuan (hunyuan-lite), Baidu Qianfan (ERNIE Speed / Lite), Mistral, NVIDIA, Groq, OpenRouter (`:free` models) |
+| Free · limited | **ModelScope** (about 2,000 calls a day), **Zhipu GLM** (GLM-4.7-Flash, GLM-4.6V-Flash), **iFlytek Spark** (Spark Lite), Tencent Hunyuan (hunyuan-lite), Baidu Qianfan (ERNIE Speed / Lite), Mistral, NVIDIA, Groq, OpenRouter (`:free` models) |
 | Local | Ollama, LM Studio: appear once started, no sign-in; on another machine, use "Change address" |
 | Subscription | Codex (ChatGPT Plus / Pro), Kimi Code, Grok, Muse, Devin: sign in from the management page |
 | Free · daily | **Cloudflare Workers AI** (10,000 Neurons a day, stops when used up), **InternLM** (monthly credits during the beta), **SenseNova** (public beta credit pools, rolling 5-hour / weekly caps) |
@@ -162,7 +162,7 @@ If a source is signed in but has no usable plan (say, a Kimi account without Kim
 | Gemini (Google AI Studio), Groq | Free · limited | Paste a free API key; daily / per-minute limits apply |
 | OpenRouter | Free · limited | `:free` models are free (about 50 requests a day) |
 | SiliconFlow | Free · limited | Some small models are free after identity verification |
-| Zhipu GLM | Free · limited | The Flash models (e.g. GLM-4.7-Flash) are free; reachable from China |
+| Zhipu GLM | Free · limited | GLM-4.7-Flash and GLM-4.6V-Flash are free (newer Flash-named models such as GLM-5.3-Flash are paid); reachable from China |
 | iFlytek Spark | Free · limited | Spark Lite is free with no token cap, 2 requests per second; use the console's APIPassword as the key |
 | Baidu Qianfan | Free · limited | ERNIE Speed / Lite are free for now (rate limited) |
 | ModelScope | Free · limited | About 2,000 calls a day (each model has its own cap; resets at midnight Beijing time); link an Alibaba Cloud account first and use your ModelScope access token |
@@ -242,6 +242,7 @@ Thanks to the people whose reports made dsh-model better:
 - [@jf888123](https://github.com/jf888123): reasoning effort in dsh ([#1](https://github.com/AIcivilization/dsh-model/issues/1))
 - [@sirius0427](https://github.com/sirius0427): configurable address for Ollama / LM Studio on another machine ([#2](https://github.com/AIcivilization/dsh-model/issues/2))
 - [@boyingliu01](https://github.com/boyingliu01): Trae check-in reads the Trae CLI sign-in, with the diagnosis and a patch ([#3](https://github.com/AIcivilization/dsh-model/issues/3))
+- [@yan896455089-glitch](https://github.com/yan896455089-glitch): Zhipu free models missing from the list, and paid Flash models flagged free by name ([#5](https://github.com/AIcivilization/dsh-model/issues/5))
 
 Questions or ideas are welcome as [issues](https://github.com/AIcivilization/dsh-model/issues).
 

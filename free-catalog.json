@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-19",
+  "updatedAt": "2026-12-03",
   "entries": [
     {
       "id": "modelscope-daily",
@@ -154,16 +154,19 @@
       "kind": "api",
       "source": "zhipu",
       "cycle": "forever",
-      "name": "智谱 GLM Flash 系列免费",
-      "nameEn": "Zhipu GLM Flash models free",
-      "amount": "Flash 系列长期免费",
-      "amountEn": "Flash models free",
+      "name": "智谱 GLM-4.7-Flash、GLM-4.6V-Flash 免费",
+      "nameEn": "Zhipu GLM-4.7-Flash and GLM-4.6V-Flash free",
+      "amount": "GLM-4.7-Flash（文本，200K 上下文）和 GLM-4.6V-Flash（视觉）长期免费，含缓存",
+      "amountEn": "GLM-4.7-Flash (text, 200K context) and GLM-4.6V-Flash (vision) free, cache included",
       "charges": false,
       "url": "https://open.bigmodel.cn/usercenter/apikeys",
-      "verifiedAt": "2026-11-17",
+      "verifiedAt": "2026-12-03",
       "pool": "list",
-      "freeModels": [],
-      "note": "官方价格页暂时核实不了哪些模型免费，先不自动放进免费池；在「可能免费、待你核对」里对照官网确认后再加入"
+      "freeModels": [
+        "glm-4.7-flash",
+        "glm-4.6v-flash"
+      ],
+      "note": "官方价格页（2026-12-03）只列这两款免费；GLM-5.3-Flash、GLM-5.3-FlashX、GLM-4.6V-FlashX 名字带 Flash 但收费，不进池。这两款不在 /models 列表里，dsh-model 会自己补上"
     },
     {
       "id": "spark-lite",
