@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-03",
+  "updatedAt": "2026-12-03 17:00",
   "entries": [
     {
       "id": "modelscope-daily",
@@ -116,7 +116,7 @@
         "实名"
       ],
       "url": "https://cloud.siliconflow.cn/account/ak",
-      "verifiedAt": "2026-11-17",
+      "verifiedAt": "2026-12-03",
       "pool": "list",
       "freeModels": [
         "Qwen/Qwen3-8B",
@@ -125,11 +125,10 @@
         "THUDM/GLM-4-9B-0414",
         "THUDM/GLM-Z1-9B-0414",
         "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
-        "zai-org/GLM-5.3-Flash",
         "XingChenAGI/Xing4.0-29B",
         "tencent/Hunyuan-MT-7B"
       ],
-      "note": "免费模型取自硅基流动官网价格页（价格全为 0 的对话模型，2026-11-17）"
+      "note": "免费模型取自硅基流动官网价格页的实时价格（输入、输出都是 0 的对话模型，2026-12-03）；GLM-5.3-Flash 限时免费已结束（输入 0.8 / 输出 2.8 元每百万），已移出"
     },
     {
       "id": "siliconflow-voucher",
@@ -202,26 +201,6 @@
       "pool": "list",
       "freeModels": [],
       "note": "官方价格页暂时核实不了哪些模型免费，先不自动放进免费池；在「可能免费、待你核对」里对照官网确认后再加入",
-      "brand": "baidu"
-    },
-    {
-      "id": "qianfan-voucher",
-      "kind": "api",
-      "source": "qianfan",
-      "cycle": "once",
-      "name": "百度千帆新用户送 20 元代金券",
-      "nameEn": "Baidu Qianfan ¥20 voucher for new users",
-      "amount": "20 元",
-      "amountEn": "¥20",
-      "charges": true,
-      "models": ".*",
-      "gates": [
-        "实名",
-        "新用户"
-      ],
-      "until": "2026-11-30",
-      "url": "https://console.bce.baidu.com/qianfan/",
-      "verifiedAt": "2026-11-11",
       "brand": "baidu"
     },
     {

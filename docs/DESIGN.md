@@ -1158,3 +1158,16 @@ GitHub issue #5（yan896455089-glitch，2026-12-03）。2026-12-03 在智谱官�
 - 目录：`zhipu-flash` 的 `freeModels` 回填这两款，`verifiedAt` 写 2026-12-03，目录 `updatedAt` 改成 2026-12-03，好让缓存的旧目录被换掉（远程目录跟着 npm 发版更新）。
 - 「可能免费、待你核对」的说明和确认框里加一句：名字不能当依据，带 free / flash / lite 的收费模型越来越多。
 - 已接了智谱 key 的用户：下一轮刷新模型目录（30 分钟内）会按新规则重新标，5.3-Flash 系列不再显示成可能免费。
+
+### 14.54 硅基流动 GLM-5.3-Flash 移出免费池；目录体检改读实时价格（0.38.9）
+
+GitHub issue #4（目录体检机器人，`scripts/probe-catalog.mjs`）报硅基流动 6 个白名单模型「有价格」。2026-12-03 在官网价格页（siliconflow.cn/pricing，展开全部）逐个核对：
+- **zai-org/GLM-5.3-Flash 真的收费了**：限时免费结束，输入 0.8 / 输出 2.8 元每百万（缓存命中 0.23）。它还在 `siliconflow-free` 的白名单里，免费池会把请求发过去、扣实名送的赠金或余额。已移出。
+- 其余 5 个（Qwen3.5-4B、Qwen2.5-7B-Instruct、GLM-Z1-9B-0414、DeepSeek-R1-0528-Qwen3-8B、Hunyuan-MT-7B）页面上仍是「免费」，是**误报**。
+
+误报和漏报都出在体检脚本读价格的方式：
+- 它从 `"modelName":"<id>"` 往后 4000 字里找 `"price"`，可模型自己的 `pricing` 数组在 `modelName` 前面，往后读到的是下一个模型的价格（Qwen3.5-4B 读到了 Qwen3.5-9B 的 12）。
+- 模型对象里的 `pricing` 本身也是旧数据：GLM-5.3-Flash 收费后那里还写着 0，按它读就会漏掉真收费的。
+- 页面表格显示的是另一份**实时价格表**：`{"playgroundName":<模型>,"componentCode":"input-tokens"|"output-tokens",…,"realTimePriceCnyUnit":"元/千 token"}`。体检改成读它，输入、输出都必须是 0；表里找不到这个模型也算有问题。
+
+目录同时：`siliconflow-free` 的 `verifiedAt` 改成 2026-12-03；删掉 11-30 已过期的百度千帆代金券；`updatedAt` 改成 `2026-12-03 17:00`。0.38.8 已经带着 `2026-12-03` 发布，日期相同不会替换缓存（按字符串比大小），所以带上时刻。

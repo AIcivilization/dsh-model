@@ -23,6 +23,9 @@ describe('api-key sources', () => {
     expect(freeProof('zhipu', { id: 'glm-4.7-flash' }, entries, {})?.id).toBe('zhipu-flash')
     expect(freeProof('zhipu', { id: 'glm-4.6v-flash' }, entries, {})?.id).toBe('zhipu-flash')
     expect(freeProof('zhipu', { id: 'glm-5.3-flash' }, entries, {})).toBeNull()
+    // 硅基流动上的 GLM-5.3-Flash 限时免费结束（§14.54）：不再算免费
+    expect(freeProof('siliconflow', { id: 'zai-org/GLM-5.3-Flash' }, entries, {})).toBeNull()
+    expect(freeProof('siliconflow', { id: 'Qwen/Qwen3-8B' }, entries, {})?.id).toBe('siliconflow-free')
   })
 
   it('marks OpenRouter zero-priced and :free models as free and lists them first', () => {

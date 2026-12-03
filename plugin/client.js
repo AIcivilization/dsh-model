@@ -1037,7 +1037,7 @@ window.__ModuleLoader__.load({
     function PoolRules() {
       const [open, setOpen] = useState(false)
       const items = [
-        L('只收能证明不花钱的模型：账号本身扣不到钱的（如魔搭），平台接口标明价格每一项都是 0 的（如 OpenRouter 的 :free），或者我们对照官网价格页逐个登记过的（如硅基流动的 9 个免费模型）。', 'Only models proven to cost nothing: accounts that cannot be charged (e.g. ModelScope), models the platform prices at 0 on every item (e.g. OpenRouter :free), or ones we listed one by one from the official pricing page (e.g. 9 SiliconFlow models).'),
+        L('只收能证明不花钱的模型：账号本身扣不到钱的（如魔搭），平台接口标明价格每一项都是 0 的（如 OpenRouter 的 :free），或者我们对照官网价格页逐个登记过的（如硅基流动的免费模型）。', 'Only models proven to cost nothing: accounts that cannot be charged (e.g. ModelScope), models the platform prices at 0 on every item (e.g. OpenRouter :free), or ones we listed one by one from the official pricing page (e.g. the free SiliconFlow models).'),
         L('收费模型永远不会自己进池。按名字猜着像免费的，只列在「可能免费、待你核对」里，你对照官网确认后才进。', 'Paid models never join by themselves. Ones that only look free are listed under "May be free" and join only after you check them.'),
         L('能不能扣钱取决于你账号设置的（Gemini 项目开没开结算、Groq 升没升付费档等），要你先确认一句才进。', 'Where charging depends on your account settings (Gemini billing, Groq paid tier, …), you confirm first.'),
         L('手工登记的名单超过 90 天没重新核对就自动失效。要每天签到才有的额度，当天签上了才进。', 'Hand-kept lists expire after 90 days without re-checking. Quotas that need a daily check-in join only once it succeeded that day.'),

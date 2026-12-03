@@ -71,23 +71,22 @@ for (const e of cat.entries) {
   note(`${okay ? '✓' : warn ? '?' : '✗'} ${e.id.padEnd(22)} ${s}  ${e.url}`, !okay && !warn)
 }
 console.log('\n— 白名单复核（官网价格页）—')
-// 硅基流动：价格页里内嵌了每个模型的 pricing 数组；白名单里的每个模型都必须仍然全部是 0（§14.37）
+// 硅基流动：白名单里的每个模型，输入、输出的价格都必须仍然是 0（§14.37）。
+// 读价格页里的实时价格表（{"playgroundName":<模型>,"componentCode":"input-tokens"|"output-tokens",…,"realTimePriceCnyUnit":"元/千 token"}），
+// 页面表格显示的就是它。不读模型对象里的 pricing / price / inputPrice：pricing 是旧数据（GLM-5.3-Flash 限时免费结束后还写着 0），
+// 往后找 "price" 又会读到下一个模型的价格（2026-12-03 体检把 5 个免费模型误报成收费，§14.54）
 {
   const sf = cat.entries.find((e) => e.id === 'siliconflow-free')
   if (sf?.freeModels?.length) {
     try {
       const html = (await (await fetch('https://siliconflow.cn/pricing', { signal: AbortSignal.timeout(20_000) })).text()).replaceAll('\\"', '"')
+      const live = siliconflowLivePrices(html)
       for (const id of sf.freeModels) {
-        // 只认 "modelName":"<id>" 后面那段的价格（同一个名字在页面里还出现在别处，那里没有价格）
-        const at = html.indexOf(`"modelName":"${id}"`)
-        // 同一个对象里的 "price"（展示价）和 "inputPrice"（输入价）都必须是 0
-        const seg = at < 0 ? '' : html.slice(at, at + 4000)
-        const p1 = /"price":"([^"]*)"/.exec(seg)
-        const p2 = /"inputPrice":"([^"]*)"/.exec(seg)
-        const prices = p1 && p2 ? [Number(p1[1]), Number(p2[1])] : null
-        const free = Array.isArray(prices) && prices.length > 0 && prices.every((x) => x === 0)
+        const p = live.get(id)
+        const shown = p ? `输入 ${p.input ?? '?'} / 输出 ${p.output ?? '?'} 元每千 token` : '实时价格表里找不到'
+        const free = Boolean(p) && p.input === 0 && p.output === 0
         if (!free) bad++
-        note(`${free ? '✓' : '✗'} siliconflow ${id.padEnd(40)} ${prices ? prices.join('/') : '价格页里找不到'}`, !free)
+        note(`${free ? '✓' : '✗'} siliconflow ${id.padEnd(40)} ${shown}`, !free)
       }
     } catch (e) {
       if (strict) bad++
@@ -109,3 +108,18 @@ if (process.env.PROBE_REPORT) {
 }
 console.log(bad ? `\n${bad} 项有问题${warns ? `，另有 ${warns} 项连不上（警告）` : ''}` : `\n全部正常${warns ? `（${warns} 项连不上，只记警告）` : ''}`)
 process.exit(bad ? 1 : 0)
+
+/** 价格页里的实时价格表 → 模型 → { input, output }（元 / 千 token） */
+function siliconflowLivePrices(html) {
+  const out = new Map()
+  const re = /\{"playgroundName":"([^"]+)","componentCode":"([^"]+)"[^{}]*?"realTimePriceCnyUnit":"([^"]*)"/g
+  for (const m of html.matchAll(re)) {
+    const key = m[2] === 'input-tokens' ? 'input' : m[2] === 'output-tokens' ? 'output' : null
+    if (!key) continue
+    const v = Number(m[3])
+    const cur = out.get(m[1]) ?? {}
+    cur[key] = m[3] !== '' && Number.isFinite(v) ? v : NaN
+    out.set(m[1], cur)
+  }
+  return out
+}
