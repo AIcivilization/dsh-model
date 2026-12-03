@@ -54,6 +54,8 @@ import { writeJson } from '../util/fs.js';
 import { comboId, normalizeCombo, runCombo } from '../combo.js';
 import { compatModelIndex } from '../engine/compat.js';
 import { FreePool, parseCap, tierOf } from '../free/service.js';
+import { activeEntries, loadRawCatalog } from '../free/catalog.js';
+import { checkLivePrices } from '../free/live-price.js';
 import { learnAll, learnOne, loadModelHealth, saveModelHealth } from './model-health.js';
 import { loadCompatUpstreams } from '../engine/compat.js';
 import { customId, isCustomId, keyProvider } from '../integrations/apikeys.js';
@@ -128,6 +130,9 @@ export class Daemon {
         // 余额兜底（§14.34）：能查充值余额的来源每 30 分钟看一次，变少了就移出免费池并提醒
         this.timers.push(setInterval(() => void this.checkFreeBalances().catch(() => { }), 30 * 60 * 1000));
         setTimeout(() => void this.checkFreeBalances().catch(() => { }), 2 * 60_000);
+        // 免费名单的实时价格兜底（§14.55）：每 12 小时看一次价格页，名单里不再免费的拿掉（只减不加）
+        this.timers.push(setInterval(() => void this.checkLivePrices().catch(() => { }), 12 * 60 * 60_000));
+        setTimeout(() => void this.checkLivePrices().catch(() => { }), 3 * 60_000);
         setTimeout(() => void this.discoverFree().catch(() => { }), 90_000);
         // 包被换成新版（npm install -g、插件市场、别的途径）但没人重启我：自己退出，让系统服务用新代码拉起来（设计 §14.29）
         this.timers.push(setInterval(() => this.restartIfUpgraded(), 60_000));
@@ -1535,6 +1540,14 @@ export class Daemon {
         if (n || m)
             await this.resync();
         return n + m;
+    }
+    /** 看一遍免费名单的实时价格（§14.55）；有来源的结果变了就重新同步。返回变了的来源 */
+    async checkLivePrices() {
+        const cat = await loadRawCatalog(this.ctx.paths.home);
+        const changed = await checkLivePrices(this.ctx.paths.home, activeEntries(cat), { ...(this.ctx.owner ? { owner: this.ctx.owner } : {}), log: log_ });
+        if (changed.length)
+            await this.resync();
+        return changed;
     }
     // —— 从真实请求学会「哪些模型在 dsh 里用不了」（§14.42） ——
     /** 把一批失败并进模型健康记录；有变化就重新同步（模型列表跟着变）。返回有没有变化 */

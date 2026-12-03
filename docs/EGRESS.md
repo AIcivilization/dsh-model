@@ -27,7 +27,7 @@
 | OpenRouter | `openrouter.ai` |
 | Mistral | `api.mistral.ai` |
 | NVIDIA | `integrate.api.nvidia.com` |
-| 硅基流动 | `api.siliconflow.cn` |
+| 硅基流动 | `api.siliconflow.cn`；免费名单的实时价格兜底每 12 小时读一次 `siliconflow.cn/pricing`（不带 key，§14.55） |
 | 智谱 GLM | `open.bigmodel.cn` |
 | 讯飞星火 | `spark-api-open.xf-yun.com` |
 | 百度千帆 | `qianfan.baidubce.com` |

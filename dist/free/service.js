@@ -10,6 +10,7 @@ import { KEY_PROVIDERS, isCustomId } from '../integrations/apikeys.js';
 import { LOCAL_SERVERS } from '../integrations/local.js';
 import { activeEntries, beijingToday, loadCatalog, refreshCatalog } from './catalog.js';
 import { BALANCE_SOURCES, balanceDropped, fetchPaidBalance } from './balance.js';
+import { loadLivePrices } from './live-price.js';
 import { FREE_PREFIX, RateLimiter, SUSPECT_DAYS, TIERS, VERIFY_MAX_DAYS, VERIFY_WARN_DAYS, limitsOf, rateCooldown, freeProof, isGoneFailure, onlyFailures, verifiedDaysAgo, isQuotaFailure, loadPoolState, needsConfirm, poolCandidates, poolOrder, savePoolState } from './pool.js';
 const KEY_IDS = new Set(KEY_PROVIDERS.map((p) => p.id));
 const LOCAL_IDS = new Set(LOCAL_SERVERS.map((s) => s.id));
@@ -332,6 +333,7 @@ export class FreePool {
     }
     async overview(inp) {
         const cat = await this.catalog();
+        const live = await loadLivePrices(this.ctx.paths.home);
         const state = await this.loadState();
         const entries = activeEntries(cat);
         const connected = new Set(Object.keys(inp.secrets.apikeys ?? {}).filter((id) => !inp.disabled.has(id)));
@@ -352,6 +354,11 @@ export class FreePool {
                 ...(e.source ? { source: e.source } : {}),
                 ...(e.checkin ? { checkin: e.checkin } : {}),
                 ...(e.brand ? { brand: e.brand } : {}),
+                ...(e.kind === 'api' && e.source && live.sources[e.source] ? (() => {
+                    const src = live.sources[e.source];
+                    const removed = Object.entries(src.removed).map(([model, v]) => ({ model, ...v }));
+                    return { liveCheckedAt: src.at, ...(removed.length ? { liveRemoved: removed } : {}) };
+                })() : {}),
                 ...(() => {
                     const d = verifiedDaysAgo(e, now);
                     const live = e.pool === 'priced';

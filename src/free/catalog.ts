@@ -7,6 +7,7 @@
 import { join } from 'node:path'
 import { PKG_ROOT } from '../util/pkg.js'
 import { readJson, writeJson, type Owner } from '../util/fs.js'
+import { applyLivePrices, loadLivePrices } from './live-price.js'
 
 export type Cycle = 'daily' | 'monthly' | 'once' | 'limited' | 'forever'
 
@@ -101,8 +102,15 @@ export function parseCatalog(raw: unknown): Catalog | null {
   return { version: 1, updatedAt: doc.updatedAt, entries }
 }
 
-/** 内置的和缓存的，取 updatedAt 新的那份 */
+/** 内置的和缓存的，取 updatedAt 新的那份；再按实时价格把已经不免费的模型从名单里拿掉（§14.55，只减不加） */
 export async function loadCatalog(home: string): Promise<Catalog> {
+  const cat = await loadRawCatalog(home)
+  const live = await loadLivePrices(home)
+  return Object.keys(live.sources).length ? { ...cat, entries: applyLivePrices(cat.entries, live) } : cat
+}
+
+/** 目录原样（不看实时价格）：实时价格检查自己用，免得拿掉过的模型价格变回 0 后再也放不回来 */
+export async function loadRawCatalog(home: string): Promise<Catalog> {
   const bundled = parseCatalog(await readJson(BUNDLED_CATALOG)) ?? { version: 1 as const, updatedAt: '1970-01-01', entries: [] }
   const cached = parseCatalog(await readJson(cachedCatalogPath(home)))
   return cached && cached.updatedAt > bundled.updatedAt ? cached : bundled

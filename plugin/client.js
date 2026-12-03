@@ -851,6 +851,11 @@ window.__ModuleLoader__.load({
                 [CYCLE_LABEL[e.cycle] ? CYCLE_LABEL[e.cycle]() : e.cycle, e.amount, ...(e.gates || []), e.until ? L(`到 ${e.until}`, `until ${e.until}`) : '', e.kind === 'checkin' ? L('只能签到，在产品里用', 'check-in only, used inside the product') : '', e.charges && e.kind === 'api' ? L('用完会扣钱', 'charges once used up') : ''].filter(Boolean).join(' · '),
                 e.used != null && e.capTokens ? h('span', { style: { marginLeft: 6 } }, h(Bar, { pct: (e.used / e.capTokens) * 100 }), ` ${fmtTokens(e.used)} / ${fmtTokens(e.capTokens)}`) : null,
                 e.note ? h('div', null, e.note) : null,
+                // 实时价格兜底（§14.55）：名单里查到已经不免费的，已拿掉
+                (e.liveRemoved || []).length ? h('div', { style: { color: C.warn } }, L(
+                  `实时价格查到已经不免费，已移出免费池：${e.liveRemoved.map((r) => r.reason === 'missing' ? `${r.model}（价格页上找不到）` : `${r.model}（输入 ${r.input ?? '?'} / 输出 ${r.output ?? '?'} 元每百万）`).join('、')}`,
+                  `Live prices show these are no longer free, so they left the pool: ${e.liveRemoved.map((r) => r.reason === 'missing' ? `${r.model} (not on the pricing page)` : `${r.model} (${r.input ?? '?'} in / ${r.output ?? '?'} out per million)`).join(', ')}`)) : null,
+                e.liveCheckedAt ? h('div', { style: { color: C.sub } }, L(`每 12 小时核对一次官网实时价格，上次 ${new Date(e.liveCheckedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`, `Live prices checked every 12 hours, last ${new Date(e.liveCheckedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`)) : null,
                 e.kind === 'api' ? h('div', { style: { color: C.sub } }, ({
                   account: L('判定依据：账号免费档', 'Basis: free account tier'),
                   priced: L('判定依据：平台模型目录实时标价', 'Basis: live platform model pricing'),
@@ -1041,6 +1046,7 @@ window.__ModuleLoader__.load({
         L('收费模型永远不会自己进池。按名字猜着像免费的，只列在「可能免费、待你核对」里，你对照官网确认后才进。', 'Paid models never join by themselves. Ones that only look free are listed under "May be free" and join only after you check them.'),
         L('能不能扣钱取决于你账号设置的（Gemini 项目开没开结算、Groq 升没升付费档等），要你先确认一句才进。', 'Where charging depends on your account settings (Gemini billing, Groq paid tier, …), you confirm first.'),
         L('手工登记的名单超过 90 天没重新核对就自动失效。要每天签到才有的额度，当天签上了才进。', 'Hand-kept lists expire after 90 days without re-checking. Quotas that need a daily check-in join only once it succeeded that day.'),
+        L('能看实时价格的平台（目前是硅基流动），每 12 小时核对一次官网价格：名单里的模型一旦不再免费、或价格页上找不到，立刻移出免费池。只减不加，宁可少用一个，也不错用收费的。', 'Where live prices can be read (SiliconFlow for now), the official prices are checked every 12 hours: a listed model that is no longer free, or missing from the pricing page, leaves the pool at once. It only ever removes: better one model fewer than a paid one used by mistake.'),
         L('顺序：每天重置的 → 每月重置的 → 快过期的 → 长期免费的 → 本机模型。一家限流或用完，冷却到它重置再用，换下一家。', 'Order: daily → monthly → expiring soon → always free → local. A provider that hits its limit cools down until it resets and the next one takes over.'),
         L('兜底：能查充值余额的平台（目前是 DeepSeek），充值余额一变少就整家移出，并提醒你。', 'Safety net: where the paid balance can be read (DeepSeek for now), any drop takes the provider out and tells you.'),
         L('记录：每次免费池请求试了谁、为什么换、谁回答的，只存在本机内存里，不记对话内容，不发给任何人。', 'Records: who was tried, why it switched and who answered stay in local memory only, without conversation content, and go nowhere.'),

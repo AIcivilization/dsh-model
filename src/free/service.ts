@@ -15,6 +15,7 @@ import { LOCAL_SERVERS } from '../integrations/local.js'
 import type { CompatUpstream } from '../engine/compat.js'
 import { activeEntries, beijingToday, loadCatalog, refreshCatalog, type Catalog, type CatalogEntry } from './catalog.js'
 import { BALANCE_SOURCES, balanceDropped, fetchPaidBalance } from './balance.js'
+import { loadLivePrices } from './live-price.js'
 import { FREE_PREFIX, RateLimiter, SUSPECT_DAYS, TIERS, VERIFY_MAX_DAYS, VERIFY_WARN_DAYS, limitsOf, rateCooldown, freeProof, isGoneFailure, onlyFailures, verifiedDaysAgo, isQuotaFailure, loadPoolState, needsConfirm, poolCandidates, poolOrder, savePoolState, type Discovery, type Member, type PoolConfig, type PoolSource, type PoolState, type Tier } from './pool.js'
 
 const KEY_IDS = new Set(KEY_PROVIDERS.map((p) => p.id))
@@ -98,6 +99,9 @@ export interface FreeEntryView {
   brand?: string
   /** 同一家的其他条目：签到 ↔ API 额度（§14.38） */
   related?: { id: string; kind: CatalogEntry['kind']; name: string; status: FreeEntryView['status'] }[]
+  /** 实时价格兜底（§14.55）：名单里这次查到已经不免费、拿掉了的模型，和上次查价格页的时间 */
+  liveRemoved?: { model: string; reason: 'priced' | 'missing'; input?: number; output?: number }[]
+  liveCheckedAt?: string
   /** status=confirm：要用户确认的那句话 */
   confirm?: string
   coolingUntil?: string
@@ -392,6 +396,7 @@ export class FreePool {
 
   async overview(inp: PoolInputs): Promise<FreeOverview> {
     const cat = await this.catalog()
+    const live = await loadLivePrices(this.ctx.paths.home)
     const state = await this.loadState()
     const entries = activeEntries(cat)
     const connected = new Set(Object.keys(inp.secrets.apikeys ?? {}).filter((id) => !inp.disabled.has(id)))
@@ -412,6 +417,11 @@ export class FreePool {
         ...(e.source ? { source: e.source } : {}),
         ...(e.checkin ? { checkin: e.checkin } : {}),
         ...(e.brand ? { brand: e.brand } : {}),
+        ...(e.kind === 'api' && e.source && live.sources[e.source] ? (() => {
+          const src = live.sources[e.source!]!
+          const removed = Object.entries(src.removed).map(([model, v]) => ({ model, ...v }))
+          return { liveCheckedAt: src.at, ...(removed.length ? { liveRemoved: removed } : {}) }
+        })() : {}),
         ...(() => {
           const d = verifiedDaysAgo(e, now)
           const live = e.pool === 'priced'
