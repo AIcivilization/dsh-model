@@ -15,18 +15,18 @@ export const KEY_PROVIDERS = [
     { id: 'openrouter', label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', keyUrl: 'https://openrouter.ai/keys' },
     // 官方计费规则：「对应的费用将优先从赠送额度中进行扣减」（docs.siliconflow.com/cn/faqs/billing-rules，2026-11-17 核实）
     { id: 'siliconflow', label: '硅基流动 SiliconFlow', base: 'https://api.siliconflow.cn/v1', keyUrl: 'https://cloud.siliconflow.cn/account/ak', listQuery: 'type=text&sub_type=chat', giftFirst: true },
-    // 国内大厂的官方 API（2026-10-29 加）。讯飞星火、百度千帆、腾讯混元的「可能免费」按名字猜的提示已去掉（§14.56）：
-    // 官方价格页核实不了，宁缺毋滥；用户自己核对后照样可以把模型加进免费池
+    // 国内大厂的官方 API（2026-10-29 加）。不按名字猜哪个模型免费（§14.56、§14.57）：查不实的不放、不提示，
+    // 用户自己核对后可以把模型加进免费池
     // 智谱（§14.53，2026-12-03 官方价格页）：免费的只有 GLM-4.7-Flash（文本）、GLM-4.6V-Flash（视觉），而且 /models 不列它们；
     // GLM-5.3-Flash、5.3-FlashX、4.6V-FlashX 名字带 flash 但收费
-    { id: 'zhipu', label: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4', keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', fallbackModels: ['glm-4.7-flash', 'glm-4.6', 'glm-4.5-air'], unlistedModels: ['glm-4.7-flash', 'glm-4.6v-flash'], freeRe: /^glm-4\.(7-flash|6v-flash)$/i, direct: true },
+    { id: 'zhipu', label: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4', keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', fallbackModels: ['glm-4.7-flash', 'glm-4.6', 'glm-4.5-air'], unlistedModels: ['glm-4.7-flash', 'glm-4.6v-flash'], direct: true },
     { id: 'spark', label: '讯飞星火', base: 'https://spark-api-open.xf-yun.com/v1', keyUrl: 'https://console.xfyun.cn/services/cbm', fallbackModels: ['lite', 'generalv3', 'pro-128k', 'generalv3.5', 'max-32k', '4.0Ultra'], direct: true },
     { id: 'qianfan', label: '百度千帆', base: 'https://qianfan.baidubce.com/v2', keyUrl: 'https://console.bce.baidu.com/iam/#/iam/apikey/list', fallbackModels: ['ernie-speed-128k', 'ernie-lite-8k', 'ernie-4.5-turbo-128k', 'deepseek-v3'], direct: true },
     { id: 'ark', label: '火山方舟（豆包大模型）', base: 'https://ark.cn-beijing.volces.com/api/v3', keyUrl: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey', fallbackModels: ['doubao-seed-1-6-flash-250615', 'doubao-seed-1-6-250615', 'deepseek-v3-1-250821'], direct: true },
     { id: 'minimax', label: 'MiniMax 开放平台', base: 'https://api.minimaxi.com/v1', keyUrl: 'https://platform.minimaxi.com/user-center/basic-information/interface-key', fallbackModels: ['MiniMax-M2', 'MiniMax-M1', 'MiniMax-Text-01'], direct: true },
     { id: 'modelarts', label: '华为云 ModelArts', base: 'https://api.modelarts-maas.com/v1', keyUrl: 'https://console.huaweicloud.com/modelarts/?region=cn-southwest-2#/model-studio/authmanage', fallbackModels: ['DeepSeek-V3', 'DeepSeek-R1', 'qwen3-235b-a22b'], direct: true },
     // 更多官方来源（2026-11-05 加，见设计 §14.23）：地址都实测过（不带 key 返回 401 / 列表），免费档按各家公开说明
-    { id: 'modelscope', label: '魔搭 ModelScope', base: 'https://api-inference.modelscope.cn/v1', keyUrl: 'https://modelscope.cn/my/myaccesstoken', freeRe: /./, direct: true, probeRealModel: true },
+    { id: 'modelscope', label: '魔搭 ModelScope', base: 'https://api-inference.modelscope.cn/v1', keyUrl: 'https://modelscope.cn/my/myaccesstoken', direct: true, probeRealModel: true },
     { id: 'hunyuan', label: '腾讯混元', base: 'https://api.hunyuan.cloud.tencent.com/v1', keyUrl: 'https://console.cloud.tencent.com/hunyuan/start', fallbackModels: ['hunyuan-lite', 'hunyuan-turbos-latest'], direct: true },
     { id: 'dashscope', label: '阿里云百炼', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', keyUrl: 'https://bailian.console.aliyun.com/?tab=model#/api-key', fallbackModels: ['qwen-turbo', 'qwen-plus', 'qwen-max'], direct: true },
     { id: 'moonshot', label: 'Moonshot（Kimi 开放平台）', base: 'https://api.moonshot.cn/v1', keyUrl: 'https://platform.moonshot.cn/console/api-keys', direct: true },
@@ -42,7 +42,7 @@ export const KEY_PROVIDERS = [
     // 商汤日日新 SenseNova（2026-11-14 加，设计 §14.32）：官方文档 platform.sensenova.cn/docs 的 OpenAI 兼容地址；不带 key 回 401
     { id: 'sensenova', label: '商汤日日新 SenseNova', base: 'https://token.sensenova.cn/v1', keyUrl: 'https://platform.sensenova.cn/console/keys', fallbackModels: ['sensenova-6.8-flash-lite', 'sensenova-6.8-flash', 'deepseek-flash', 'glm-5.3', 'kimi-k3'], direct: true },
     // Cloudflare：地址里带账户 ID，GET /models 不支持（实测 405），用常用模型验证 key
-    { id: 'cloudflare', label: 'Cloudflare Workers AI', base: '', keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', needsBase: true, baseHint: 'https://api.cloudflare.com/client/v4/accounts/<账户 ID>/ai/v1', fallbackModels: ['@cf/openai/gpt-oss-120b', '@cf/openai/gpt-oss-20b', '@cf/meta/llama-4-scout-17b-16e-instruct'], freeRe: /./ },
+    { id: 'cloudflare', label: 'Cloudflare Workers AI', base: '', keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', needsBase: true, baseHint: 'https://api.cloudflare.com/client/v4/accounts/<账户 ID>/ai/v1', fallbackModels: ['@cf/openai/gpt-oss-120b', '@cf/openai/gpt-oss-20b', '@cf/meta/llama-4-scout-17b-16e-instruct'] },
     // 免费额度来源（2026-11-19 加，§14.41，参考同类项目的提供商清单后逐个核实）：不带 key 时对话接口回 401 / 403 / 404
     { id: 'kilo', label: 'Kilo Gateway', base: 'https://api.kilo.ai/api/gateway', keyUrl: 'https://app.kilo.ai' },
     { id: 'zenmux', label: 'ZenMux', base: 'https://zenmux.ai/api/v1', keyUrl: 'https://zenmux.ai', freeLabel: /\(free\)/i },
@@ -107,13 +107,13 @@ export function parseModelList(providerId, body) {
         if (!id)
             continue;
         const pricing = m.pricing;
-        // priced：平台接口自己标了价格为 0（可信，免费池认它）；free：可能免费（含按名字猜的，只用来「发现」）
+        // priced：平台接口自己标了价格为 0（可信，免费池认它）。不按名字猜（以前的 freeRe、「:free」后缀，§14.57）
         // 价格的每一项都必须是 0（输入、输出、按次、图片、联网……）；有一项读不懂或不是 0 就不算（§14.37）
         const priced = pricing && typeof pricing === 'object' && Object.keys(pricing).length > 0 ? Object.values(pricing).every((v) => v !== null && v !== '' && Number(v) === 0) : false;
         // 平台在展示名上自己标的免费（ZenMux 的「(Free)」）也算平台标明
         const label = String(m.display_name ?? m.name ?? '');
         const labelled = Boolean(keyProvider(providerId)?.freeLabel?.test(label));
-        const free = priced || labelled || id.endsWith(':free') || Boolean(keyProvider(providerId)?.freeRe?.test(id));
+        const free = priced || labelled;
         out.push({ id, ...(free ? { free: true } : {}), ...(priced || labelled ? { priced: true } : {}), ...limitsOfModel(m) });
     }
     // OpenRouter 有几百个模型：付费的照样能用，但先把免费的排前面，挑默认时就先挑它们
@@ -169,7 +169,7 @@ export function withUnlisted(provider, models) {
     const extra = (provider.unlistedModels ?? []).filter((id) => !models.some((m) => m.id.toLowerCase() === id.toLowerCase()));
     if (!extra.length)
         return models;
-    // 和 parseModelList 一样：可能免费的排前面
+    // 和 parseModelList 一样：平台标价为 0 的排前面
     return [...models, ...parseModelList(provider.id, { data: extra.map((id) => ({ id })) })].sort((a, b) => Number(Boolean(b.free)) - Number(Boolean(a.free)) || a.id.localeCompare(b.id));
 }
 async function listKeyModels(provider, key, base, proxy) {

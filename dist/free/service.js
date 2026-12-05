@@ -12,7 +12,7 @@ import { LOCAL_SERVERS } from '../integrations/local.js';
 import { activeEntries, beijingToday, loadCatalog, refreshCatalog } from './catalog.js';
 import { BALANCE_SOURCES, balanceDropped, fetchPaidBalance } from './balance.js';
 import { loadLivePrices } from './live-price.js';
-import { FREE_PREFIX, RateLimiter, SUSPECT_DAYS, TIERS, VERIFY_MAX_DAYS, VERIFY_WARN_DAYS, limitsOf, rateCooldown, freeProof, isGoneFailure, onlyFailures, verifiedDaysAgo, isQuotaFailure, loadPoolState, needsConfirm, poolCandidates, poolOrder, savePoolState } from './pool.js';
+import { FREE_PREFIX, RateLimiter, SUSPECT_DAYS, TIERS, VERIFY_MAX_DAYS, VERIFY_WARN_DAYS, limitsOf, rateCooldown, isGoneFailure, onlyFailures, verifiedDaysAgo, isQuotaFailure, loadPoolState, needsConfirm, poolCandidates, poolOrder, savePoolState } from './pool.js';
 const KEY_IDS = new Set(KEY_PROVIDERS.map((p) => p.id));
 const LOCAL_IDS = new Set(LOCAL_SERVERS.map((s) => s.id));
 /** 上游里能进免费池的：key 来源（含手动加的）和本机模型；别名带 auto/ 的是同名切换，不算 */
@@ -444,10 +444,10 @@ export class FreePool {
                     const e = byId.get(d.entryId ?? '');
                     return { ...d, title: e ? L(`新的免费额度：${localized(e).name}`, `New free quota: ${localized(e).name}`) : d.id, ...(e ? { url: e.url } : {}) };
                 }
-                // 按名字或价格「看起来」免费：要用户自己到官网核对过再加（§14.34）
-                return { ...d, title: L(`${d.source} 上新了可能免费的模型 ${d.model}（请到官网确认是免费的再加）`, `${d.source} has a model that may be free: ${d.model} (check the official pricing before adding)`) };
+                // 平台接口自己标了价格为 0 的新模型（§14.57：不再按名字猜）
+                return { ...d, title: L(`${d.source} 上新了平台标价为 0 的模型 ${d.model}`, `${d.source} has a new model priced at 0 by the platform: ${d.model}`) };
             }),
-            unverified: (() => {
+            addable: (() => {
                 const out = [];
                 const inPool = new Set(cands.map((m) => m.alias));
                 for (const [source, cat] of Object.entries(inp.keyCat)) {
@@ -456,16 +456,14 @@ export class FreePool {
                     const url = entries.find((e) => e.kind === 'api' && e.source === source)?.url ?? KEY_PROVIDERS.find((p) => p.id === source)?.keyUrl;
                     for (const m of cat.models) {
                         const alias = `${source}/${m.id}`;
-                        if (!m.free || inPool.has(alias) || (inp.config.exclude ?? []).includes(alias))
+                        if (inPool.has(alias) || (inp.config.include ?? []).includes(alias))
                             continue;
                         if (/image|embed|bge-|rerank|tts|whisper|audio|ocr|asr/i.test(m.id))
-                            continue;
-                        if (freeProof(source, m, entries, inp.config))
                             continue;
                         out.push({ source, label: labelOf(source), model: m.id, alias, ...(url ? { url } : {}) });
                     }
                 }
-                return out.slice(0, 60);
+                return out.slice(0, 2000);
             })(),
             userAdded: (inp.config.include ?? []).filter((a) => a.includes('/')).map((alias) => {
                 const source = alias.split('/')[0];

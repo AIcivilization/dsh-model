@@ -118,8 +118,10 @@ export interface FreeOverview {
   pool: { tier: Tier; models: { alias: string; source: string; label: string; model: string; why: string; cycle: string; charges: boolean }[] }[]
   custom: { id: string; label: string; cycle?: string; until?: string }[]
   discoveries: (Discovery & { title: string; url?: string })[]
-  /** 看起来免费、但证明不了的模型（§14.37）：要用户对照官网核对后自己加 */
-  unverified: { source: string; label: string; model: string; alias: string; url?: string }[]
+  /**
+   * 已接入来源里、还不在免费池的模型（§14.57）：用户自己核对后可以加进来。我们不判断它免不免费，也不按名字猜
+   */
+  addable: { source: string; label: string; model: string; alias: string; url?: string }[]
   /**
    * 用户自己加进免费池的模型（§14.56）：我们不担保、也不替用户拿掉。查到收费时带上 warning 提醒，由用户决定留不留
    */
@@ -496,24 +498,23 @@ export class FreePool {
           const e = byId.get(d.entryId ?? '')
           return { ...d, title: e ? L(`新的免费额度：${localized(e).name}`, `New free quota: ${localized(e).name}`) : d.id, ...(e ? { url: e.url } : {}) }
         }
-        // 按名字或价格「看起来」免费：要用户自己到官网核对过再加（§14.34）
-        return { ...d, title: L(`${d.source} 上新了可能免费的模型 ${d.model}（请到官网确认是免费的再加）`, `${d.source} has a model that may be free: ${d.model} (check the official pricing before adding)`) }
+        // 平台接口自己标了价格为 0 的新模型（§14.57：不再按名字猜）
+        return { ...d, title: L(`${d.source} 上新了平台标价为 0 的模型 ${d.model}`, `${d.source} has a new model priced at 0 by the platform: ${d.model}`) }
       }),
-      unverified: (() => {
-        const out: FreeOverview['unverified'] = []
+      addable: (() => {
+        const out: FreeOverview['addable'] = []
         const inPool = new Set(cands.map((m) => m.alias))
         for (const [source, cat] of Object.entries(inp.keyCat)) {
           if (!connected.has(source)) continue
           const url = entries.find((e) => e.kind === 'api' && e.source === source)?.url ?? KEY_PROVIDERS.find((p) => p.id === source)?.keyUrl
           for (const m of cat.models) {
             const alias = `${source}/${m.id}`
-            if (!m.free || inPool.has(alias) || (inp.config.exclude ?? []).includes(alias)) continue
+            if (inPool.has(alias) || (inp.config.include ?? []).includes(alias)) continue
             if (/image|embed|bge-|rerank|tts|whisper|audio|ocr|asr/i.test(m.id)) continue
-            if (freeProof(source, m, entries, inp.config)) continue
             out.push({ source, label: labelOf(source), model: m.id, alias, ...(url ? { url } : {}) })
           }
         }
-        return out.slice(0, 60)
+        return out.slice(0, 2000)
       })(),
       userAdded: (inp.config.include ?? []).filter((a) => a.includes('/')).map((alias) => {
         const source = alias.split('/')[0]!

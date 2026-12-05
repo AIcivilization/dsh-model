@@ -886,8 +886,8 @@ window.__ModuleLoader__.load({
                 ? L(`官网价格页显示收费（输入 ${u.warning.input ?? '?'} / 输出 ${u.warning.output ?? '?'} 元每百万 token），${ago(u.warning.at)}查的`, `The pricing page shows a price (input ${u.warning.input ?? '?'} / output ${u.warning.output ?? '?'} CNY per million tokens), checked ${ago(u.warning.at)}`)
                 : L(`官网价格页上找不到它，${ago(u.warning.at)}查的`, `Not on the pricing page, checked ${ago(u.warning.at)}`)) : null),
             h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px' }, disabled: busy === u.alias, onClick: () => void act(u.alias, 'POST', '/free/model', { alias: u.alias, on: false }) }, L('移出免费池', 'Take out'))))) : null,
-        (data.unverified || []).length ? h(UnverifiedList, { items: data.unverified, busy, onAdd: (it) => {
-          if (!window.confirm(L(`你在官网价格页确认过「${it.label} · ${it.model}」是免费的吗？\n\n名字不能当依据：带 free、flash、lite 的收费模型越来越多（比如智谱 GLM-5.3-Flash 就收费）。\n确认后它会进免费池，模型名也写「免费」。如果它其实收费，用它会花钱。`, `Did you confirm on the official pricing page that "${it.label} · ${it.model}" is free?\n\nA name proves nothing: more and more paid models carry free, flash or lite in their names (Zhipu GLM-5.3-Flash is paid, for one).\nIt then joins the free pool and is labelled free. If it is actually paid, using it costs money.`))) return
+        (data.addable || []).length ? h(AddableList, { items: data.addable, busy, onAdd: (it) => {
+          if (!window.confirm(L(`把「${it.label} · ${it.model}」加进免费池？\n\n我们没有核实它免不免费，这是你自己的判断。请先在官网价格页确认；名字里带 free、flash、lite 不能说明什么。\n加进来后免费池会用它，dsh 里也写「免费」。如果它其实收费，用它会花钱。`, `Add "${it.label} · ${it.model}" to the free pool?\n\nWe have not verified whether it is free; this is your call. Check the official pricing page first; free, flash or lite in a name proves nothing.\nThe free pool will then use it and dsh labels it free. If it is actually paid, using it costs money.`))) return
           void act(it.alias, 'POST', '/free/model', { alias: it.alias, on: true })
         } }) : null,
         showPool ? h('div', { style: { ...S.card, marginTop: 8, padding: '8px 14px' } },
@@ -1058,7 +1058,7 @@ window.__ModuleLoader__.load({
       const [open, setOpen] = useState(false)
       const items = [
         L('只收能证明不花钱的模型：账号本身扣不到钱的（如魔搭），平台接口标明价格每一项都是 0 的（如 OpenRouter 的 :free），或者我们对照官网价格页逐个登记过的（如硅基流动的免费模型）。', 'Only models proven to cost nothing: accounts that cannot be charged (e.g. ModelScope), models the platform prices at 0 on every item (e.g. OpenRouter :free), or ones we listed one by one from the official pricing page (e.g. the free SiliconFlow models).'),
-        L('收费模型永远不会自己进池。按名字猜着像免费的，只列在「可能免费、待你核对」里，你对照官网确认后才进。', 'Paid models never join by themselves. Ones that only look free are listed under "May be free" and join only after you check them.'),
+        L('收费模型永远不会自己进池，也不按名字猜（名字带 free、flash、lite 不算数）。查不实的，我们不放、不提示；你确认后可以自己加。', 'Paid models never join by themselves, and nothing is guessed from names (free, flash or lite proves nothing). What we cannot verify we neither add nor hint at; you can add it yourself after checking.'),
         L('你自己核对后加进来的模型，我们不担保、也不替你拿掉；能查到实时价格的，查出收费会在页面和 dsh 右下角提醒你。', 'Models you checked and added yourself: we do not vouch for them and will not take them out for you; where live prices can be read, a price triggers a reminder on this page and in the dsh corner.'),
         L('能不能扣钱取决于你账号设置的（Gemini 项目开没开结算、Groq 升没升付费档等），要你先确认一句才进。', 'Where charging depends on your account settings (Gemini billing, Groq paid tier, …), you confirm first.'),
         L('手工登记的名单超过 90 天没重新核对就自动失效。要每天签到才有的额度，当天签上了才进。', 'Hand-kept lists expire after 90 days without re-checking. Quotas that need a daily check-in join only once it succeeded that day.'),
@@ -1074,16 +1074,22 @@ window.__ModuleLoader__.load({
     }
 
     /** 看起来免费、但我们证明不了的模型：给官网链接，用户核对后自己加（§14.37） */
-    function UnverifiedList({ items, busy, onAdd }) {
+    /** 自己加模型进免费池（§14.57）：列出已接入来源里还不在池里的模型，不带任何「可能免费」的判断，按名字搜 */
+    function AddableList({ items, busy, onAdd }) {
       const [open, setOpen] = useState(false)
+      const [q, setQ] = useState('')
+      const shown = items.filter((it) => !q || `${it.label} ${it.model}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 30)
       return h('div', { style: { ...S.card, padding: '8px 14px', marginTop: 8 } },
         h('button', { type: 'button', 'aria-expanded': open, onClick: () => setOpen(!open), style: { background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 12, color: C.text, textAlign: 'left', width: '100%' } },
-          `${open ? '▾' : '▸'} `, h('b', null, L(`可能免费、待你核对（${items.length} 个）`, `May be free, check before adding (${items.length})`)),
-          h('span', { style: { color: C.sub, marginLeft: 6 } }, L('名字或价格看着像免费，但我们找不到官方依据，所以没放进免费池。名字不算数，请对照官网价格页', 'They look free by name or price, but we found no official proof, so they are not in the pool. Names prove nothing: check the official pricing page'))),
-        open ? items.map((it) => h('div', { key: it.alias, style: { ...S.line, minHeight: 24, fontSize: 12 } },
-          h('span', { style: S.grow }, h('b', { style: { fontWeight: 500 } }, it.label), ` · ${it.model}`),
-          it.url ? h('a', { href: it.url, target: '_blank', rel: 'noopener noreferrer', style: { ...S.btn, padding: '1px 6px', textDecoration: 'none' } }, L('官网 ↗', 'Site ↗')) : null,
-          h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px' }, disabled: busy === it.alias, onClick: () => onAdd(it) }, L('核对过，是免费的', 'Checked, it is free')))) : null)
+          `${open ? '▾' : '▸'} `, h('b', null, L('自己加模型进免费池', 'Add a model to the free pool yourself')),
+          h('span', { style: { color: C.sub, marginLeft: 6 } }, L('我们只放查实免费的模型。别的模型你在官网确认免费后，可以自己加进来；我们不担保，也不替你拿掉', 'We only add models proven free. You can add others yourself after checking the official pricing; we do not vouch for them and will not take them out for you'))),
+        open ? h('div', { style: { marginTop: 6 } },
+          h('input', { value: q, onChange: (e) => setQ(e.target.value), placeholder: L(`搜模型名（共 ${items.length} 个）`, `Search models (${items.length})`), style: { ...S.input, width: '100%', boxSizing: 'border-box', marginBottom: 4 } }),
+          shown.map((it) => h('div', { key: it.alias, style: { ...S.line, minHeight: 24, fontSize: 12 } },
+            h('span', { style: S.grow }, h('b', { style: { fontWeight: 500 } }, it.label), ` · ${it.model}`),
+            it.url ? h('a', { href: it.url, target: '_blank', rel: 'noopener noreferrer', style: { ...S.btn, padding: '1px 6px', textDecoration: 'none' } }, L('官网 ↗', 'Site ↗')) : null,
+            h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px' }, disabled: busy === it.alias, onClick: () => onAdd(it) }, L('加进免费池', 'Add')))),
+          items.length > shown.length && !q ? h('div', { style: S.meta }, L('只显示前 30 个，搜名字找其余的', 'Showing 30; search to find the rest')) : null) : null)
     }
 
     /** 手动添加一个 OpenAI 兼容来源（可以勾成免费额度，进免费池） */

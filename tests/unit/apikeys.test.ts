@@ -9,14 +9,14 @@ describe('api-key sources', () => {
   it('strips the Gemini "models/" prefix', () => {
     expect(parseModelList('gemini', { data: [{ id: 'models/gemini-2.5-flash' }] })).toEqual([{ id: 'gemini-2.5-flash' }])
   })
-  it('Zhipu: adds the free models /models leaves out, and only the officially free ones look free (§14.53, #5)', async () => {
+  it('Zhipu: adds the free models /models leaves out; free comes from the catalog, never from names (§14.53, §14.57)', async () => {
     const zhipu = keyProvider('zhipu')!
     // 2026-12-03 实测 /models 返回的：全是收费的，免费的两款不在里面
     const listed = parseModelList('zhipu', { data: ['glm-5.3-flash', 'glm-5.3-flashx', 'glm-5.3-flashx-legal', 'glm-4.6', 'glm-5.3'].map((id) => ({ id })) })
     expect(listed.filter((m) => m.free)).toEqual([])
     const all = withUnlisted(zhipu, listed)
-    expect(all.filter((m) => m.free).map((m) => m.id)).toEqual(['glm-4.6v-flash', 'glm-4.7-flash'])
-    expect(all.map((m) => m.id)).toContain('glm-5.3-flash')
+    expect(all.filter((m) => m.free)).toEqual([]) // 不按名字猜
+    expect(all.map((m) => m.id)).toEqual(expect.arrayContaining(['glm-4.6v-flash', 'glm-4.7-flash', 'glm-5.3-flash']))
     expect(withUnlisted(zhipu, all)).toEqual(all)
     // 目录里登记了这两款：能证明免费、进池；5.3-Flash 证明不了
     const entries = activeEntries(await loadCatalog('/nonexistent-home'))
@@ -28,7 +28,7 @@ describe('api-key sources', () => {
     expect(freeProof('siliconflow', { id: 'Qwen/Qwen3-8B' }, entries, {})?.id).toBe('siliconflow-free')
   })
 
-  it('marks OpenRouter zero-priced and :free models as free and lists them first', () => {
+  it('marks only models the platform prices at 0 as free, never by a ":free" name (§14.57)', () => {
     const list = parseModelList('openrouter', {
       data: [
         { id: 'a/paid', pricing: { prompt: '0.000001', completion: '0.000002' } },
@@ -36,7 +36,7 @@ describe('api-key sources', () => {
         { id: 'c/x:free' },
       ],
     })
-    expect(list.map((m) => [m.id, Boolean(m.free)])).toEqual([['b/zero', true], ['c/x:free', true], ['a/paid', false]])
+    expect(list.map((m) => [m.id, Boolean(m.free)])).toEqual([['b/zero', true], ['a/paid', false], ['c/x:free', false]])
   })
   it('normalizes a pasted base URL', () => {
     expect(normalizeBase('https://api.example.com/v1/')).toBe('https://api.example.com/v1')
@@ -44,8 +44,8 @@ describe('api-key sources', () => {
     expect(() => normalizeBase('api.example.com')).toThrow()
   })
 
-  it('tags the free models of the domestic platforms', () => {
-    expect(parseModelList('zhipu', { data: [{ id: 'glm-4.6' }, { id: 'glm-4.7-flash' }] })).toEqual([{ id: 'glm-4.7-flash', free: true }, { id: 'glm-4.6' }])
+  it('does not guess free models of the domestic platforms by name', () => {
+    expect(parseModelList('zhipu', { data: [{ id: 'glm-4.6' }, { id: 'glm-4.7-flash' }] }).every((m) => !m.free)).toBe(true)
     // 官方价格页核实不了的，不再按名字猜「可能免费」（§14.56）
     expect(parseModelList('spark', { data: [{ id: 'lite' }, { id: 'generalv3' }] }).every((m) => !m.free)).toBe(true)
     expect(parseModelList('qianfan', { data: [{ id: 'ernie-speed-128k' }] })[0]).toEqual({ id: 'ernie-speed-128k' })

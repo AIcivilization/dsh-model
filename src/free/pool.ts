@@ -22,7 +22,7 @@ export const CAP_RATIO = 0.9
 export interface PoolSource {
   id: string
   label: string
-  /** free：可能免费（价格为 0 或按名字猜的，只用于「发现」）；priced：平台接口自己标了价格为 0（可信） */
+  /** free / priced：平台接口自己标了价格为 0（可信）。不按名字猜（§14.57） */
   models: { id: string; free?: boolean; priced?: boolean }[]
   local?: boolean
   /** 用户手动加的来源勾了「免费额度」 */
