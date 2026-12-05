@@ -90,6 +90,8 @@ export async function applyDsh(ctx, state, items, opts) {
     }
     // —— patch ——
     let patchAfter = patchBefore ?? '';
+    const autoReasoning = { ...state.dsh?.autoReasoning };
+    const userReasoning = { ...state.dsh?.userReasoning };
     for (const [id, spec] of Object.entries(items.providers ?? {})) {
         if (spec === null) {
             if (ownedProviders.has(id)) {
@@ -97,6 +99,8 @@ export async function applyDsh(ctx, state, items, opts) {
                     patchAfter = removeProvider(patchAfter, id, createdLlmEntry).text;
                 ownedProviders.delete(id);
             }
+            delete autoReasoning[id];
+            delete userReasoning[id];
             continue;
         }
         const existingProvider = ownedProviders.has(id) ? null : readProvider(patchAfter === '' ? null : patchAfter, id);
@@ -106,8 +110,16 @@ export async function applyDsh(ctx, state, items, opts) {
         else if (existingProvider) {
             throw new DshModelError('provider_conflict', L(`dsh 里已有 provider ${id}，且不是 dsh-model 写的`, `dsh already has a provider ${id}, not written by dsh-model`), L('不会覆盖它', 'It will not be overwritten'));
         }
-        const r = upsertProvider(patchAfter === '' ? null : patchAfter, id, spec);
+        const r = upsertProvider(patchAfter === '' ? null : patchAfter, id, spec, autoReasoning[id]);
         patchAfter = r.text;
+        if (Object.keys(r.auto).length)
+            autoReasoning[id] = r.auto;
+        else
+            delete autoReasoning[id];
+        if (r.user.length)
+            userReasoning[id] = r.user;
+        else
+            delete userReasoning[id];
         createdLlmEntry ||= r.createdLlmEntry;
         ownedProviders.add(id);
     }
@@ -140,6 +152,8 @@ export async function applyDsh(ctx, state, items, opts) {
     dsh.createdLlmEntry = createdLlmEntry;
     dsh.ownedProviders = [...ownedProviders];
     dsh.ownedRefs = [...ownedRefs];
+    dsh.autoReasoning = Object.keys(autoReasoning).length ? autoReasoning : undefined;
+    dsh.userReasoning = Object.keys(userReasoning).length ? userReasoning : undefined;
     const patchNow = await readText(location.patchFile);
     const credNow = await readText(location.credFile);
     dsh.writtenPatchSha = patchNow == null ? null : sha256(patchNow);

@@ -136,12 +136,16 @@ export async function applyDsh(ctx: Ctx, state: State, items: DshItems, opts: Ap
 
   // —— patch ——
   let patchAfter = patchBefore ?? ''
+  const autoReasoning = { ...state.dsh?.autoReasoning }
+  const userReasoning = { ...state.dsh?.userReasoning }
   for (const [id, spec] of Object.entries(items.providers ?? {})) {
     if (spec === null) {
       if (ownedProviders.has(id)) {
         if (patchAfter !== '') patchAfter = removeProvider(patchAfter, id, createdLlmEntry).text
         ownedProviders.delete(id)
       }
+      delete autoReasoning[id]
+      delete userReasoning[id]
       continue
     }
     const existingProvider = ownedProviders.has(id) ? null : readProvider(patchAfter === '' ? null : patchAfter, id)
@@ -154,8 +158,12 @@ export async function applyDsh(ctx: Ctx, state: State, items: DshItems, opts: Ap
         L('不会覆盖它', 'It will not be overwritten'),
       )
     }
-    const r = upsertProvider(patchAfter === '' ? null : patchAfter, id, spec as unknown as ProviderSpec)
+    const r = upsertProvider(patchAfter === '' ? null : patchAfter, id, spec as unknown as ProviderSpec, autoReasoning[id])
     patchAfter = r.text
+    if (Object.keys(r.auto).length) autoReasoning[id] = r.auto
+    else delete autoReasoning[id]
+    if (r.user.length) userReasoning[id] = r.user
+    else delete userReasoning[id]
     createdLlmEntry ||= r.createdLlmEntry
     ownedProviders.add(id)
   }
@@ -190,6 +198,8 @@ export async function applyDsh(ctx: Ctx, state: State, items: DshItems, opts: Ap
   dsh.createdLlmEntry = createdLlmEntry
   dsh.ownedProviders = [...ownedProviders]
   dsh.ownedRefs = [...ownedRefs]
+  dsh.autoReasoning = Object.keys(autoReasoning).length ? autoReasoning : undefined
+  dsh.userReasoning = Object.keys(userReasoning).length ? userReasoning : undefined
   const patchNow = await readText(location.patchFile)
   const credNow = await readText(location.credFile)
   dsh.writtenPatchSha = patchNow == null ? null : sha256(patchNow)

@@ -149,7 +149,7 @@ dsh-model does every sign-in itself. No provider CLI is installed and the server
 
 If a source is signed in but has no usable plan (say, a Kimi account without Kimi Code), dsh-model detects it, hides its models in dsh and shows where to subscribe.
 
-**Reasoning effort**: dsh-model models have no reasoning menu by default (dsh does not guess whether a custom provider's model reasons). To set it, in dsh go to Settings → Models, edit the dsh-model group, open "Custom settings", expand that model's "Model options", turn on "Reasoning levels", keep the levels the model supports (for example off, low, medium, high) and save. The model picker in the chat box then offers the effort, sent as `reasoning_effort`. dsh-model keeps these settings when it syncs models (since 0.38.5). If the upstream rejects a level, pick another or turn it off.
+**Reasoning effort**: since 0.38.11 dsh-model turns on reasoning levels for models where it has proof: levels the WorkBuddy catalog states, or free models whose daily check measured that high really thinks more than low. If the provider rejects the parameter, they are taken back. For other models, in dsh go to Settings → Models, edit the dsh-model group, open "Custom settings", expand that model's "Model options", turn on "Reasoning levels", keep the levels the model supports (for example off, low, medium, high) and save. The model picker in the chat box then offers the effort, sent as `reasoning_effort`. Levels you set yourself are kept and never overwritten when dsh-model syncs (since 0.38.5). If the upstream rejects a level, pick another or turn it off.
 
 > After updating dsh-model, restart dsh once so the management page picks up the new code. Model and switch changes need no restart.
 

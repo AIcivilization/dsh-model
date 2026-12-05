@@ -15,18 +15,19 @@ export const KEY_PROVIDERS = [
     { id: 'openrouter', label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', keyUrl: 'https://openrouter.ai/keys' },
     // 官方计费规则：「对应的费用将优先从赠送额度中进行扣减」（docs.siliconflow.com/cn/faqs/billing-rules，2026-11-17 核实）
     { id: 'siliconflow', label: '硅基流动 SiliconFlow', base: 'https://api.siliconflow.cn/v1', keyUrl: 'https://cloud.siliconflow.cn/account/ak', listQuery: 'type=text&sub_type=chat', giftFirst: true },
-    // 国内大厂的官方 API（2026-10-29 加）：智谱、讯飞星火有长期免费的模型
+    // 国内大厂的官方 API（2026-10-29 加）。讯飞星火、百度千帆、腾讯混元的「可能免费」按名字猜的提示已去掉（§14.56）：
+    // 官方价格页核实不了，宁缺毋滥；用户自己核对后照样可以把模型加进免费池
     // 智谱（§14.53，2026-12-03 官方价格页）：免费的只有 GLM-4.7-Flash（文本）、GLM-4.6V-Flash（视觉），而且 /models 不列它们；
     // GLM-5.3-Flash、5.3-FlashX、4.6V-FlashX 名字带 flash 但收费
     { id: 'zhipu', label: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4', keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', fallbackModels: ['glm-4.7-flash', 'glm-4.6', 'glm-4.5-air'], unlistedModels: ['glm-4.7-flash', 'glm-4.6v-flash'], freeRe: /^glm-4\.(7-flash|6v-flash)$/i, direct: true },
-    { id: 'spark', label: '讯飞星火', base: 'https://spark-api-open.xf-yun.com/v1', keyUrl: 'https://console.xfyun.cn/services/cbm', fallbackModels: ['lite', 'generalv3', 'pro-128k', 'generalv3.5', 'max-32k', '4.0Ultra'], freeRe: /^lite$/i, direct: true },
-    { id: 'qianfan', label: '百度千帆', base: 'https://qianfan.baidubce.com/v2', keyUrl: 'https://console.bce.baidu.com/iam/#/iam/apikey/list', fallbackModels: ['ernie-speed-128k', 'ernie-lite-8k', 'ernie-4.5-turbo-128k', 'deepseek-v3'], freeRe: /^ernie-(speed|lite)/i, direct: true },
+    { id: 'spark', label: '讯飞星火', base: 'https://spark-api-open.xf-yun.com/v1', keyUrl: 'https://console.xfyun.cn/services/cbm', fallbackModels: ['lite', 'generalv3', 'pro-128k', 'generalv3.5', 'max-32k', '4.0Ultra'], direct: true },
+    { id: 'qianfan', label: '百度千帆', base: 'https://qianfan.baidubce.com/v2', keyUrl: 'https://console.bce.baidu.com/iam/#/iam/apikey/list', fallbackModels: ['ernie-speed-128k', 'ernie-lite-8k', 'ernie-4.5-turbo-128k', 'deepseek-v3'], direct: true },
     { id: 'ark', label: '火山方舟（豆包大模型）', base: 'https://ark.cn-beijing.volces.com/api/v3', keyUrl: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey', fallbackModels: ['doubao-seed-1-6-flash-250615', 'doubao-seed-1-6-250615', 'deepseek-v3-1-250821'], direct: true },
     { id: 'minimax', label: 'MiniMax 开放平台', base: 'https://api.minimaxi.com/v1', keyUrl: 'https://platform.minimaxi.com/user-center/basic-information/interface-key', fallbackModels: ['MiniMax-M2', 'MiniMax-M1', 'MiniMax-Text-01'], direct: true },
     { id: 'modelarts', label: '华为云 ModelArts', base: 'https://api.modelarts-maas.com/v1', keyUrl: 'https://console.huaweicloud.com/modelarts/?region=cn-southwest-2#/model-studio/authmanage', fallbackModels: ['DeepSeek-V3', 'DeepSeek-R1', 'qwen3-235b-a22b'], direct: true },
     // 更多官方来源（2026-11-05 加，见设计 §14.23）：地址都实测过（不带 key 返回 401 / 列表），免费档按各家公开说明
     { id: 'modelscope', label: '魔搭 ModelScope', base: 'https://api-inference.modelscope.cn/v1', keyUrl: 'https://modelscope.cn/my/myaccesstoken', freeRe: /./, direct: true, probeRealModel: true },
-    { id: 'hunyuan', label: '腾讯混元', base: 'https://api.hunyuan.cloud.tencent.com/v1', keyUrl: 'https://console.cloud.tencent.com/hunyuan/start', fallbackModels: ['hunyuan-lite', 'hunyuan-turbos-latest'], freeRe: /^hunyuan-lite$/i, direct: true },
+    { id: 'hunyuan', label: '腾讯混元', base: 'https://api.hunyuan.cloud.tencent.com/v1', keyUrl: 'https://console.cloud.tencent.com/hunyuan/start', fallbackModels: ['hunyuan-lite', 'hunyuan-turbos-latest'], direct: true },
     { id: 'dashscope', label: '阿里云百炼', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', keyUrl: 'https://bailian.console.aliyun.com/?tab=model#/api-key', fallbackModels: ['qwen-turbo', 'qwen-plus', 'qwen-max'], direct: true },
     { id: 'moonshot', label: 'Moonshot（Kimi 开放平台）', base: 'https://api.moonshot.cn/v1', keyUrl: 'https://platform.moonshot.cn/console/api-keys', direct: true },
     { id: 'stepfun', label: '阶跃星辰 StepFun', base: 'https://api.stepfun.com/v1', keyUrl: 'https://platform.stepfun.com/interface-key', direct: true },

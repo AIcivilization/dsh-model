@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-03 17:00",
+  "updatedAt": "2026-12-04 20:00",
   "entries": [
     {
       "id": "modelscope-daily",
@@ -71,16 +71,17 @@
       "amount": "每天、每分钟有次数上限",
       "amountEn": "Daily and per-minute limits",
       "charges": false,
-      "models": "flash",
+      "models": ".*",
       "gates": [
         "要能上外网",
         "免费档对话可能被用来训练"
       ],
       "url": "https://aistudio.google.com/apikey",
-      "verifiedAt": "2026-11-12",
-      "pool": "pattern",
+      "verifiedAt": "2026-12-04",
+      "pool": "account",
       "confirm": "这把 Gemini key 所在的 Google Cloud 项目没有开结算（Billing）",
-      "confirmEn": "The Google Cloud project behind this Gemini key has no billing enabled"
+      "confirmEn": "The Google Cloud project behind this Gemini key has no billing enabled",
+      "note": "项目没开结算就扣不到钱，整个 key 的模型都算免费；免费档不给用的模型（请求回「limit: 0」）会从真实请求里学到、自动拿掉，不按名字猜"
     },
     {
       "id": "groq-free",
@@ -166,60 +167,6 @@
         "glm-4.6v-flash"
       ],
       "note": "官方价格页（2026-12-03）只列这两款免费；GLM-5.3-Flash、GLM-5.3-FlashX、GLM-4.6V-FlashX 名字带 Flash 但收费，不进池。这两款不在 /models 列表里，dsh-model 会自己补上"
-    },
-    {
-      "id": "spark-lite",
-      "kind": "api",
-      "source": "spark",
-      "cycle": "forever",
-      "name": "讯飞星火 Spark Lite 免费",
-      "nameEn": "iFlytek Spark Lite free",
-      "amount": "不限量，每秒 2 次",
-      "amountEn": "No token cap, 2 requests per second",
-      "charges": false,
-      "models": "lite",
-      "url": "https://console.xfyun.cn/services/cbm",
-      "verifiedAt": "2026-11-17",
-      "pool": "list",
-      "freeModels": [],
-      "note": "官方价格页暂时核实不了哪些模型免费，先不自动放进免费池；在「可能免费、待你核对」里对照官网确认后再加入",
-      "brand": "iflytek"
-    },
-    {
-      "id": "qianfan-free",
-      "kind": "api",
-      "source": "qianfan",
-      "cycle": "forever",
-      "name": "百度千帆 ERNIE Speed / Lite 免费",
-      "nameEn": "Baidu Qianfan ERNIE Speed / Lite free",
-      "amount": "长期免费（限速）",
-      "amountEn": "Free (rate limited)",
-      "charges": false,
-      "models": "speed|lite",
-      "url": "https://console.bce.baidu.com/iam/#/iam/apikey/list",
-      "verifiedAt": "2026-11-17",
-      "pool": "list",
-      "freeModels": [],
-      "note": "官方价格页暂时核实不了哪些模型免费，先不自动放进免费池；在「可能免费、待你核对」里对照官网确认后再加入",
-      "brand": "baidu"
-    },
-    {
-      "id": "hunyuan-lite",
-      "kind": "api",
-      "source": "hunyuan",
-      "cycle": "forever",
-      "name": "腾讯混元 hunyuan-lite 免费",
-      "nameEn": "Tencent Hunyuan hunyuan-lite free",
-      "amount": "长期免费（限并发）",
-      "amountEn": "Free (limited concurrency)",
-      "charges": false,
-      "models": "lite",
-      "url": "https://console.cloud.tencent.com/hunyuan/start",
-      "verifiedAt": "2026-11-17",
-      "pool": "list",
-      "freeModels": [],
-      "note": "官方价格页暂时核实不了哪些模型免费，先不自动放进免费池；在「可能免费、待你核对」里对照官网确认后再加入",
-      "brand": "tencent"
     },
     {
       "id": "mistral-free",

@@ -46,8 +46,10 @@ describe('api-key sources', () => {
 
   it('tags the free models of the domestic platforms', () => {
     expect(parseModelList('zhipu', { data: [{ id: 'glm-4.6' }, { id: 'glm-4.7-flash' }] })).toEqual([{ id: 'glm-4.7-flash', free: true }, { id: 'glm-4.6' }])
-    expect(parseModelList('spark', { data: [{ id: 'lite' }, { id: 'generalv3' }] })[0]).toEqual({ id: 'lite', free: true })
-    expect(parseModelList('qianfan', { data: [{ id: 'ernie-speed-128k' }] })[0]).toEqual({ id: 'ernie-speed-128k', free: true })
+    // 官方价格页核实不了的，不再按名字猜「可能免费」（§14.56）
+    expect(parseModelList('spark', { data: [{ id: 'lite' }, { id: 'generalv3' }] }).every((m) => !m.free)).toBe(true)
+    expect(parseModelList('qianfan', { data: [{ id: 'ernie-speed-128k' }] })[0]).toEqual({ id: 'ernie-speed-128k' })
+    expect(parseModelList('hunyuan', { data: [{ id: 'hunyuan-lite' }] })[0]).toEqual({ id: 'hunyuan-lite' })
   })
 
   describe('platforms without a model list', () => {
@@ -73,7 +75,7 @@ describe('api-key sources', () => {
       const { base, seen } = await fake(404, 200)
       const models = await fetchKeyModels(keyProvider('spark')!, 'key-12345678', base, null)
       expect(models.map((m) => m.id)).toContain('lite')
-      expect(models[0]).toEqual({ id: 'lite', free: true })
+      expect(models.find((m) => m.id === 'lite')).toEqual({ id: 'lite' })
       expect(seen).toEqual(['GET /v1/models Bearer key-12345678', 'POST /v1/chat/completions Bearer key-12345678'])
     })
 

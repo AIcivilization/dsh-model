@@ -19,6 +19,8 @@ export interface DshModel {
   contextWindow?: number
   maxTokens?: number
   input?: ('text' | 'image')[]
+  /** 推理档位（§14.56）：dsh 的档位名 → 发给上游的 reasoning_effort。dsh-model 查实了才写 */
+  reasoningEfforts?: Record<string, string>
 }
 
 export interface ProviderSpec {
@@ -26,6 +28,8 @@ export interface ProviderSpec {
   apiKeyEnv: string
   api: 'openai-completions'
   baseURL: string
+  /** dsh 的请求兼容开关；dsh-model 只在有推理档位时写 supportsDeveloperRole: false（§14.56） */
+  compat?: Record<string, unknown>
   models: DshModel[]
 }
 
@@ -70,8 +74,10 @@ export function readProvider(text: string | null, providerId: string): Record<st
   return node ? ((node as { toJSON(): unknown }).toJSON() as Record<string, unknown>) : null
 }
 
-/** 写入（或替换）providers.<id>；llm-pi-ai 条目不存在就新建 */
-export function upsertProvider(text: string | null, providerId: string, spec: ProviderSpec): { text: string; createdLlmEntry: boolean } {
+/** 写入（或替换）providers.<id>；llm-pi-ai 条目不存在就新建。
+ * autoPrev：上次 dsh-model 自己写进去的推理档位（模型 id → 写的内容），用来分清哪些是用户在 dsh 里改的（§14.56）。
+ * 返回这次 dsh-model 写的推理档位（auto），和保留下来的用户自己设的（user） */
+export function upsertProvider(text: string | null, providerId: string, spec: ProviderSpec, autoPrev?: Record<string, string>): { text: string; createdLlmEntry: boolean; auto: Record<string, string>; user: string[] } {
   const doc = parse(text)
   let found = findEntry(doc)
   let createdLlmEntry = false
@@ -100,35 +106,68 @@ export function upsertProvider(text: string | null, providerId: string, spec: Pr
   // 空的 {} 是 flow 样式，写入内容后改成块样式，和 dsh 自己写的风格一致
   ;(providers as YAMLMap).flow = false
   const prev = providers.get(providerId, true)
-  const kept = prev ? keepUserSettings((prev as { toJSON(): unknown }).toJSON() as Record<string, unknown>, spec) : spec
-  providers.set(providerId, doc.createNode(kept))
-  return { text: stringify(doc), createdLlmEntry }
+  const kept = keepUserSettings(prev ? ((prev as { toJSON(): unknown }).toJSON() as Record<string, unknown>) : {}, spec, autoPrev)
+  providers.set(providerId, doc.createNode(kept.spec))
+  return { text: stringify(doc), createdLlmEntry, auto: kept.auto, user: kept.user }
 }
 
 /** 用户在 dsh 设置里给 dsh-model 的模型开的推理等级、请求兼容开关（§14.50）：同步时保留，不归 dsh-model 管 */
 const USER_ROUTE_KEYS = ['reasoning', 'compat'] as const
 const USER_MODEL_KEYS = ['reasoningEfforts', 'compat'] as const
 
+/** 键排好序的 JSON：同样的内容不管 YAML 里什么顺序都一样 */
+export function stableJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(',')}]`
+  if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableJson((v as Record<string, unknown>)[k])}`).join(',')}}`
+  return JSON.stringify(v)
+}
+
 /**
  * 以前同步时整个 provider 节点直接换成新的，用户在 dsh「设置 → 模型 → 推理等级」里打开的等级，
  * 下一次同步（最迟半小时）就被抹掉，dsh-model 的模型永远调不了推理强度。现在按模型 id 把这几项带过去。
+ *
+ * 推理档位（§14.56）dsh-model 自己也会写（查实了的）。分法：旧节点里的档位和 dsh-model 上次写的一样 → 是我们的，
+ * 换成这次查到的（查不到了就去掉）；不一样 → 是用户在 dsh 里改的，原样保留，dsh-model 不覆盖。
+ * 兼容开关：dsh-model 给的是默认值，用户在 dsh 里设过的同名开关以用户为准。
  */
-export function keepUserSettings(prev: Record<string, unknown>, spec: ProviderSpec): ProviderSpec {
+export function keepUserSettings(prev: Record<string, unknown>, spec: ProviderSpec, autoPrev: Record<string, string> = {}): { spec: ProviderSpec; auto: Record<string, string>; user: string[] } {
   const out: Record<string, unknown> = { ...spec }
-  for (const k of USER_ROUTE_KEYS) if (out[k] === undefined && prev[k] !== undefined && prev[k] !== null) out[k] = prev[k]
+  for (const k of USER_ROUTE_KEYS) {
+    const p = prev[k]
+    if (p === undefined || p === null) continue
+    if (out[k] === undefined) out[k] = p
+    else if (k === 'compat' && typeof p === 'object' && typeof out[k] === 'object') out[k] = { ...(out[k] as object), ...(p as object) }
+  }
   const prevModels = new Map(
     (Array.isArray(prev.models) ? prev.models : [])
       .filter((m): m is Record<string, unknown> => Boolean(m) && typeof m === 'object' && typeof (m as { id?: unknown }).id === 'string')
       .map((m) => [m.id as string, m]),
   )
+  const auto: Record<string, string> = {}
+  const user: string[] = []
+  // 不是模型列表的节点（别的 provider 形状）：原样写
+  if (!Array.isArray(spec.models)) return { spec: out as unknown as ProviderSpec, auto, user }
   out.models = spec.models.map((m) => {
     const old = prevModels.get(m.id)
-    if (!old) return m
     const next: Record<string, unknown> = { ...m }
-    for (const k of USER_MODEL_KEYS) if (next[k] === undefined && old[k] !== undefined && old[k] !== null) next[k] = old[k]
+    const oldEfforts = old?.reasoningEfforts
+    const userEfforts = oldEfforts !== undefined && oldEfforts !== null && stableJson(oldEfforts) !== autoPrev[m.id]
+    if (userEfforts) {
+      next.reasoningEfforts = oldEfforts
+      user.push(m.id)
+    } else if (m.reasoningEfforts) {
+      auto[m.id] = stableJson(m.reasoningEfforts)
+    }
+    if (old) for (const k of USER_MODEL_KEYS) if (k !== 'reasoningEfforts' && next[k] === undefined && old[k] !== undefined && old[k] !== null) next[k] = old[k]
     return next
   })
-  return out as unknown as ProviderSpec
+  // 开了推理的模型，dsh 会把系统提示改用 developer 角色发，而且引擎原样转给上游（实测）；不少上游不认这个角色。
+  // 所以有推理档位时让 dsh 照旧用 system 角色（用户在 dsh 里自己设过这个开关就以用户为准）
+  if ((out.models as Record<string, unknown>[]).some((m) => m.reasoningEfforts)) {
+    const compat = (out.compat && typeof out.compat === 'object' ? out.compat : {}) as Record<string, unknown>
+    if (compat.supportsDeveloperRole === undefined) out.compat = { ...compat, supportsDeveloperRole: false }
+  }
+  return { spec: out as unknown as ProviderSpec, auto, user }
 }
 
 /**

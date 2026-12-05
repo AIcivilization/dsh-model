@@ -52,6 +52,7 @@ export function verdictOf(table, model) {
 /**
  * 看一遍有实时价格的来源。返回这次结果变了的来源（要重新同步）。
  * entries：目录里的条目（拿 pool=list 的 freeModels 来对）。
+ * userModels：用户自己加进免费池的模型（别名 来源/模型，§14.56）：顺便查价，查出收费只记下来提醒，不拿掉（是用户自己的选择）。
  */
 export async function checkLivePrices(home, entries, opts = {}) {
     const fetchImpl = opts.fetchImpl ?? fetch;
@@ -60,7 +61,8 @@ export async function checkLivePrices(home, entries, opts = {}) {
     const changed = [];
     for (const [source, src] of Object.entries(LIVE_SOURCES)) {
         const listed = [...new Set(entries.filter((e) => e.kind === 'api' && e.source === source && !e.charges && (e.pool ?? 'list') === 'list').flatMap((e) => e.freeModels ?? []))];
-        if (!listed.length)
+        const mine = [...new Set((opts.userModels ?? []).filter((a) => a.startsWith(`${source}/`)).map((a) => a.slice(source.length + 1)))];
+        if (!listed.length && !mine.length)
             continue;
         let table;
         try {
@@ -85,13 +87,19 @@ export async function checkLivePrices(home, entries, opts = {}) {
             if (v)
                 removed[model] = v;
         }
-        const before = JSON.stringify(Object.keys(live.sources[source]?.removed ?? {}).sort());
-        if (before !== JSON.stringify(Object.keys(removed).sort())) {
+        const userFlagged = {};
+        for (const model of mine) {
+            const v = verdictOf(table, model);
+            if (v)
+                userFlagged[model] = v;
+        }
+        const before = JSON.stringify([Object.keys(live.sources[source]?.removed ?? {}).sort(), Object.keys(live.sources[source]?.userFlagged ?? {}).sort()]);
+        if (before !== JSON.stringify([Object.keys(removed).sort(), Object.keys(userFlagged).sort()])) {
             changed.push(source);
             const names = Object.keys(removed);
-            opts.log?.(`free pool: ${source} live prices: ${names.length ? `not free now: ${names.join(', ')}` : 'every listed model is free'}`);
+            opts.log?.(`free pool: ${source} live prices: ${names.length ? `not free now: ${names.join(', ')}` : 'every listed model is free'}${Object.keys(userFlagged).length ? `; user-added and priced: ${Object.keys(userFlagged).join(', ')}` : ''}`);
         }
-        live.sources[source] = { at: now, removed };
+        live.sources[source] = { at: now, removed, ...(Object.keys(userFlagged).length ? { userFlagged } : {}) };
         if (live.failed?.[source])
             delete live.failed[source];
     }

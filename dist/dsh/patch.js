@@ -49,8 +49,10 @@ export function readProvider(text, providerId) {
     const node = providers.get(providerId, true);
     return node ? node.toJSON() : null;
 }
-/** 写入（或替换）providers.<id>；llm-pi-ai 条目不存在就新建 */
-export function upsertProvider(text, providerId, spec) {
+/** 写入（或替换）providers.<id>；llm-pi-ai 条目不存在就新建。
+ * autoPrev：上次 dsh-model 自己写进去的推理档位（模型 id → 写的内容），用来分清哪些是用户在 dsh 里改的（§14.56）。
+ * 返回这次 dsh-model 写的推理档位（auto），和保留下来的用户自己设的（user） */
+export function upsertProvider(text, providerId, spec, autoPrev) {
     const doc = parse(text);
     let found = findEntry(doc);
     let createdLlmEntry = false;
@@ -80,36 +82,74 @@ export function upsertProvider(text, providerId, spec) {
     ;
     providers.flow = false;
     const prev = providers.get(providerId, true);
-    const kept = prev ? keepUserSettings(prev.toJSON(), spec) : spec;
-    providers.set(providerId, doc.createNode(kept));
-    return { text: stringify(doc), createdLlmEntry };
+    const kept = keepUserSettings(prev ? prev.toJSON() : {}, spec, autoPrev);
+    providers.set(providerId, doc.createNode(kept.spec));
+    return { text: stringify(doc), createdLlmEntry, auto: kept.auto, user: kept.user };
 }
 /** 用户在 dsh 设置里给 dsh-model 的模型开的推理等级、请求兼容开关（§14.50）：同步时保留，不归 dsh-model 管 */
 const USER_ROUTE_KEYS = ['reasoning', 'compat'];
 const USER_MODEL_KEYS = ['reasoningEfforts', 'compat'];
+/** 键排好序的 JSON：同样的内容不管 YAML 里什么顺序都一样 */
+export function stableJson(v) {
+    if (Array.isArray(v))
+        return `[${v.map(stableJson).join(',')}]`;
+    if (v && typeof v === 'object')
+        return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stableJson(v[k])}`).join(',')}}`;
+    return JSON.stringify(v);
+}
 /**
  * 以前同步时整个 provider 节点直接换成新的，用户在 dsh「设置 → 模型 → 推理等级」里打开的等级，
  * 下一次同步（最迟半小时）就被抹掉，dsh-model 的模型永远调不了推理强度。现在按模型 id 把这几项带过去。
+ *
+ * 推理档位（§14.56）dsh-model 自己也会写（查实了的）。分法：旧节点里的档位和 dsh-model 上次写的一样 → 是我们的，
+ * 换成这次查到的（查不到了就去掉）；不一样 → 是用户在 dsh 里改的，原样保留，dsh-model 不覆盖。
+ * 兼容开关：dsh-model 给的是默认值，用户在 dsh 里设过的同名开关以用户为准。
  */
-export function keepUserSettings(prev, spec) {
+export function keepUserSettings(prev, spec, autoPrev = {}) {
     const out = { ...spec };
-    for (const k of USER_ROUTE_KEYS)
-        if (out[k] === undefined && prev[k] !== undefined && prev[k] !== null)
-            out[k] = prev[k];
+    for (const k of USER_ROUTE_KEYS) {
+        const p = prev[k];
+        if (p === undefined || p === null)
+            continue;
+        if (out[k] === undefined)
+            out[k] = p;
+        else if (k === 'compat' && typeof p === 'object' && typeof out[k] === 'object')
+            out[k] = { ...out[k], ...p };
+    }
     const prevModels = new Map((Array.isArray(prev.models) ? prev.models : [])
         .filter((m) => Boolean(m) && typeof m === 'object' && typeof m.id === 'string')
         .map((m) => [m.id, m]));
+    const auto = {};
+    const user = [];
+    // 不是模型列表的节点（别的 provider 形状）：原样写
+    if (!Array.isArray(spec.models))
+        return { spec: out, auto, user };
     out.models = spec.models.map((m) => {
         const old = prevModels.get(m.id);
-        if (!old)
-            return m;
         const next = { ...m };
-        for (const k of USER_MODEL_KEYS)
-            if (next[k] === undefined && old[k] !== undefined && old[k] !== null)
-                next[k] = old[k];
+        const oldEfforts = old?.reasoningEfforts;
+        const userEfforts = oldEfforts !== undefined && oldEfforts !== null && stableJson(oldEfforts) !== autoPrev[m.id];
+        if (userEfforts) {
+            next.reasoningEfforts = oldEfforts;
+            user.push(m.id);
+        }
+        else if (m.reasoningEfforts) {
+            auto[m.id] = stableJson(m.reasoningEfforts);
+        }
+        if (old)
+            for (const k of USER_MODEL_KEYS)
+                if (k !== 'reasoningEfforts' && next[k] === undefined && old[k] !== undefined && old[k] !== null)
+                    next[k] = old[k];
         return next;
     });
-    return out;
+    // 开了推理的模型，dsh 会把系统提示改用 developer 角色发，而且引擎原样转给上游（实测）；不少上游不认这个角色。
+    // 所以有推理档位时让 dsh 照旧用 system 角色（用户在 dsh 里自己设过这个开关就以用户为准）
+    if (out.models.some((m) => m.reasoningEfforts)) {
+        const compat = (out.compat && typeof out.compat === 'object' ? out.compat : {});
+        if (compat.supportsDeveloperRole === undefined)
+            out.compat = { ...compat, supportsDeveloperRole: false };
+    }
+    return { spec: out, auto, user };
 }
 /**
  * 移除 providers.<id>。dropEntryIfEmpty：llm-pi-ai 条目是我们建的、且移除后只剩空壳，就整条删掉。

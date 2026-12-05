@@ -4,6 +4,7 @@
 // - freeUpstream：在引擎里登记 free/auto、free/smart、free/fast（指到守护进程的 /combo/v1，模型名 free:<档>）。
 // - FreePool：请求时现算顺序并逐个试、失败的冷却来源、记 charges 来源的 token、探测新额度、给管理页的总览。
 
+import { NO_QUOTA } from '../daemon/model-health.js'
 import type { ServerResponse } from 'node:http'
 import type { Ctx } from '../context.js'
 import { errorReason, runCombo, type RouteResult } from '../combo.js'
@@ -119,6 +120,10 @@ export interface FreeOverview {
   discoveries: (Discovery & { title: string; url?: string })[]
   /** 看起来免费、但证明不了的模型（§14.37）：要用户对照官网核对后自己加 */
   unverified: { source: string; label: string; model: string; alias: string; url?: string }[]
+  /**
+   * 用户自己加进免费池的模型（§14.56）：我们不担保、也不替用户拿掉。查到收费时带上 warning 提醒，由用户决定留不留
+   */
+  userAdded: { alias: string; source: string; label: string; model: string; warning?: { reason: 'priced' | 'missing'; input?: number; output?: number; at: string } }[]
   /** 必须让用户知道的事：充值余额变少了（§14.34） */
   alerts: { id: string; source: string; label: string; from: number; to: number; at: string }[]
   config: PoolConfig
@@ -220,6 +225,8 @@ export class FreePool {
           return
         }
         if (!isQuotaFailure(status, text)) return
+        // 免费档根本不给这个模型额度（limit: 0）：是这一个模型的事，不冷却整家；模型健康会学到、把它拿掉（§14.56）
+        if (NO_QUOTA.test(text)) return
         // 每分钟的限速只冷却一会儿，今天 / 本月的额度用完才冷却到重置时间
         state.cooldown[m.source] = rateCooldown(status, text, retryAfter, m.cycle).toISOString()
         req.log?.(`free pool: ${m.source} cooling until ${state.cooldown[m.source]} (HTTP ${status})`)
@@ -508,6 +515,13 @@ export class FreePool {
         }
         return out.slice(0, 60)
       })(),
+      userAdded: (inp.config.include ?? []).filter((a) => a.includes('/')).map((alias) => {
+        const source = alias.split('/')[0]!
+        const model = alias.slice(source.length + 1)
+        const src = live.sources[source]
+        const hit = src?.userFlagged ? Object.entries(src.userFlagged).find(([m]) => m.toLowerCase() === model.toLowerCase())?.[1] : undefined
+        return { alias, source, label: labelOf(source), model, ...(hit ? { warning: { ...hit, at: src!.at } } : {}) }
+      }),
       alerts: Object.entries(state.spent ?? {}).map(([source, sp]) => ({ id: `spent:${source}:${sp.at}`, source, label: inp.upstreams.find((u) => u.name === source)?.label ?? source, ...sp })),
       config: inp.config,
     }

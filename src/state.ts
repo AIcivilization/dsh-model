@@ -60,6 +60,10 @@ export interface DshState {
   writtenPatchSha: string | null
   writtenCredSha: string | null
   connectedAt: string
+  /** provider → 模型 id → dsh-model 上次写进去的推理档位（§14.56）：和这个不一样的是用户在 dsh 里改的，不覆盖 */
+  autoReasoning?: Record<string, Record<string, string>>
+  /** provider → 用户在 dsh 里自己设了推理档位的模型 id（出错时只提醒、不收回） */
+  userReasoning?: Record<string, string[]>
 }
 
 export interface PluginRecord {

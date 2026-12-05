@@ -15,6 +15,7 @@ import { loadLocalCatalog, localServers } from '../integrations/local.js'
 import { keyProvider, loadKeyCatalog } from '../integrations/apikeys.js'
 import { COMBO_PREFIX, type Combo } from '../combo.js'
 import { activeEntries, loadCatalog } from '../free/catalog.js'
+import { loadLivePrices } from '../free/live-price.js'
 import { freeProof, loadPoolState, poolCandidates, type PoolConfig } from '../free/pool.js'
 import { freeUpstream, poolSourcesFrom } from '../free/service.js'
 
@@ -42,6 +43,11 @@ export interface CompatModel {
   giftFirst?: boolean
   /** 从真实请求学到它在 dsh 里用不了（§14.42）：只在用户打开「显示用不了的模型」时才出现，且不进免费池 */
   broken?: boolean
+  /**
+   * 推理强度能选哪几档（§14.56）：上游自己写明的（WorkBuddy 目录），或体检实测出来的。
+   * 有才告诉引擎（不然 max / xhigh 会被压成 high）和 dsh（不然 dsh 里没有推理档位）
+   */
+  reasoning?: string[]
   /** dsh 里的分组（一个分组对应一个 provider）：workbuddy / workbuddy-ai / opencode */
   group?: string
   groupLabel?: string
@@ -105,6 +111,8 @@ export async function loadCompatUpstreams(ctx: Ctx): Promise<CompatUpstream[]> {
     }))
     if (models.length) out.push({ name: 'opencode', label: 'OpenCode Zen', baseUrl: OPENCODE_BASE, apiKey: secrets.opencode.key, models })
   }
+  // 从真实请求学到的（§14.42）：在 dsh 里用不了的模型、被拒的 key、各模型的输出上限、推理档位（§14.56）
+  const health = await loadModelHealth(ctx.paths.home)
   const bridge = await readJson<BridgeConfig>(bridgeConfigPath(ctx.paths.home))
   if (bridge) {
     for (const c of await loadCatalogs(ctx.paths.home)) {
@@ -127,6 +135,9 @@ export async function loadCompatUpstreams(ctx: Ctx): Promise<CompatUpstream[]> {
             const r = rate && /^x?\d+(\.\d+)?$/i.test(rate) ? Number(rate.replace(/^x/i, '')) : undefined
             // WorkBuddy 扣的是账号积分：倍率 0 写「免费」，其余写「扣积分 x0.79」
             const tags = [r === 0 ? costTag('free') : r !== undefined ? costTag('credits', r) : rate, ...(billing?.badges ?? [])].filter((x): x is string => Boolean(x))
+            // 推理档位：WorkBuddy 的目录写明了每个模型能选哪几档（实时拉的）；真实请求被拒过就不声明
+            const efforts = m.reasoning?.supports ? reasoningLevels(m.reasoning.supportedEfforts ?? []) : []
+            const reasoning = efforts.length && health.reasoning?.[`${c.prefix}/${m.id}`]?.via !== 'rejected' ? efforts : undefined
             return {
               name: m.id,
               alias: `${c.prefix}/${m.id}`,
@@ -139,6 +150,7 @@ export async function loadCompatUpstreams(ctx: Ctx): Promise<CompatUpstream[]> {
               contextWindow: m.contextWindow,
               maxTokens: m.maxTokens,
               image: m.supportsImages,
+              ...(reasoning ? { reasoning } : {}),
             }
           })
         })(),
@@ -148,10 +160,9 @@ export async function loadCompatUpstreams(ctx: Ctx): Promise<CompatUpstream[]> {
   // 自带 API key 的来源：有 key、有模型、没被关掉就接进来（海外的走出站代理，国内平台直连）
   const keyCat = await loadKeyCatalog(ctx.paths.home)
   const entries = activeEntries(await loadCatalog(ctx.paths.home))
+  const live = await loadLivePrices(ctx.paths.home)
   // 免费池的判定要知道今天签上了哪些（§14.38）
   const poolCfg = { ...(cfg?.freePool ?? {}), checkedIn: await checkedInKinds(ctx.paths.home).catch(() => []) }
-  // 从真实请求学到的（§14.42）：在 dsh 里用不了的模型、被拒的 key、各模型的输出上限
-  const health = await loadModelHealth(ctx.paths.home)
   const showBroken = cfg?.showBrokenModels === true
   for (const [id, s] of Object.entries(secrets.apikeys ?? {})) {
     const p = keyProvider(id)
@@ -171,12 +182,17 @@ export async function loadCompatUpstreams(ctx: Ctx): Promise<CompatUpstream[]> {
       models: models.map((m) => {
         // 只有能证明不花钱的才写「免费」（目录写明的证明方式，或平台自己标了 0 价），按名字猜的写「计费」
         // 用户在「发现」里核对后加进免费池的，也按免费（是用户自己确认的）
-        const free = Boolean(s.free) || freeProof(id, m, entries, poolCfg) !== null || (cfg?.freePool?.include ?? []).includes(`${id}/${m.id}`)
+        // 用户自己加的、但官网价格页查出收费（§14.56）：照样留在免费池（用户的选择），名字上如实写「计费」
+        const userPriced = Boolean(live.sources[id]?.userFlagged && Object.keys(live.sources[id]!.userFlagged!).some((x) => x.toLowerCase() === m.id.toLowerCase()))
+        const free = Boolean(s.free) || freeProof(id, m, entries, poolCfg) !== null || ((cfg?.freePool?.include ?? []).includes(`${id}/${m.id}`) && !userPriced)
         const gift = !free && Boolean(p.giftFirst)
         const alias = `${id}/${m.id}`
         const broken = health.broken[alias]
         // 输出上限：真实请求报出来的优先（更准），其次模型列表给的
         const maxTokens = health.maxTokens[alias] ?? m.maxTokens
+        // 推理档位：体检实测出来高档比低档想得明显更多的才声明（§14.56）
+        const rp = health.reasoning?.[alias]
+        const reasoning = rp?.via === 'probed' ? reasoningLevels(rp.levels ?? []) : []
         return {
           name: m.id,
           alias,
@@ -189,6 +205,7 @@ export async function loadCompatUpstreams(ctx: Ctx): Promise<CompatUpstream[]> {
           ...(m.contextWindow ? { contextWindow: m.contextWindow } : {}),
           ...(maxTokens ? { maxTokens } : {}),
           ...(broken ? { broken: true } : {}),
+          ...(reasoning.length ? { reasoning } : {}),
           group: id,
           groupLabel: label,
         }
@@ -220,6 +237,13 @@ export async function loadCompatUpstreams(ctx: Ctx): Promise<CompatUpstream[]> {
   // 组合切换：守护进程按顺序逐个调引擎里的真实模型
   if (bridge && cfg?.combos?.length) out.push(comboUpstream(cfg.combos, bridge, compatModelIndex(out)))
   return out
+}
+
+/** dsh 认的推理档位（按从低到高）；上游写的别的拼法不要 */
+export const REASONING_LEVELS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+export function reasoningLevels(levels: readonly string[]): string[] {
+  const want = new Set(levels.map((l) => l.toLowerCase()))
+  return REASONING_LEVELS.filter((l) => want.has(l))
 }
 
 export function comboUpstream(combos: Combo[], bridge: Pick<BridgeConfig, 'port' | 'secret'>, meta: Map<string, CompatModel>): CompatUpstream {
@@ -281,10 +305,14 @@ export function addAutoModels(upstreams: CompatUpstream[]): CompatUpstream[] {
     const paid = own0.some((m) => m.cost === 'paid' || m.cost === 'mixed' || m.cost === undefined)
     const allFree = own0.every((m) => m.cost === 'free' || m.cost === 'local')
     const sources = ups.map((u) => u.label).join(' / ')
+    // 推理档位：请求可能落到任何一家，只声明每家都有的档位（有一家没有就不声明）
+    const shared = own0.reduce<string[] | undefined>((acc, m) => (acc === undefined ? [...(m.reasoning ?? [])] : acc.filter((l) => m.reasoning?.includes(l))), undefined) ?? []
     for (const u of ups) {
       const own = u.models.find((m) => m.name === name)!
+      const { reasoning: _own, ...rest } = own
       u.models.push({
-        ...own,
+        ...rest,
+        ...(shared.length ? { reasoning: shared } : {}),
         alias: `${AUTO_PREFIX}/${name}`,
         displayName: `${pretty}（${sources}）`,
         dshName: [pretty, L(`${ups.length} 个来源`, `${ups.length} sources`), paid ? costTag('mixed') : allFree ? costTag('free') : ''].filter(Boolean).join(' · '),
@@ -311,6 +339,8 @@ export function renderCompat(upstreams: CompatUpstream[]): Record<string, unknow
       ...(m.displayName ? { 'display-name': m.displayName } : {}),
       ...(m.contextWindow ? { 'max-context-length': m.contextWindow } : {}),
       'input-modalities': m.image ? ['text', 'image'] : ['text'],
+      // 写明能选的档位：不写的话引擎把 max / xhigh 压成 high（实测 8.0.13）
+      ...(m.reasoning?.length ? { thinking: { levels: m.reasoning } } : {}),
     })),
   }))
 }

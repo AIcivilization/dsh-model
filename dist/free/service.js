@@ -3,6 +3,7 @@
 // - poolSourcesFrom：从将要写进引擎的上游里挑出 key 来源和本机模型，交给 pool.ts 算成员。
 // - freeUpstream：在引擎里登记 free/auto、free/smart、free/fast（指到守护进程的 /combo/v1，模型名 free:<档>）。
 // - FreePool：请求时现算顺序并逐个试、失败的冷却来源、记 charges 来源的 token、探测新额度、给管理页的总览。
+import { NO_QUOTA } from '../daemon/model-health.js';
 import { errorReason, runCombo } from '../combo.js';
 import { DshModelError } from '../errors.js';
 import { L, lang } from '../i18n.js';
@@ -144,6 +145,9 @@ export class FreePool {
                     return;
                 }
                 if (!isQuotaFailure(status, text))
+                    return;
+                // 免费档根本不给这个模型额度（limit: 0）：是这一个模型的事，不冷却整家；模型健康会学到、把它拿掉（§14.56）
+                if (NO_QUOTA.test(text))
                     return;
                 // 每分钟的限速只冷却一会儿，今天 / 本月的额度用完才冷却到重置时间
                 state.cooldown[m.source] = rateCooldown(status, text, retryAfter, m.cycle).toISOString();
@@ -463,6 +467,13 @@ export class FreePool {
                 }
                 return out.slice(0, 60);
             })(),
+            userAdded: (inp.config.include ?? []).filter((a) => a.includes('/')).map((alias) => {
+                const source = alias.split('/')[0];
+                const model = alias.slice(source.length + 1);
+                const src = live.sources[source];
+                const hit = src?.userFlagged ? Object.entries(src.userFlagged).find(([m]) => m.toLowerCase() === model.toLowerCase())?.[1] : undefined;
+                return { alias, source, label: labelOf(source), model, ...(hit ? { warning: { ...hit, at: src.at } } : {}) };
+            }),
             alerts: Object.entries(state.spent ?? {}).map(([source, sp]) => ({ id: `spent:${source}:${sp.at}`, source, label: inp.upstreams.find((u) => u.name === source)?.label ?? source, ...sp })),
             config: inp.config,
         };

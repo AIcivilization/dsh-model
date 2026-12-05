@@ -61,4 +61,18 @@ describe('live price safety net (§14.55)', () => {
     expect(freeProof('siliconflow', { id: 'Qwen/Qwen3-8B' }, activeEntries(await loadCatalog(home)), {})?.id).toBe('siliconflow-free')
     expect((await loadLivePrices(home)).failed?.siliconflow).toBeUndefined()
   })
+
+  it('checks models the user added too, but only flags them (§14.56)', async () => {
+    const { ctx } = await tempCtx()
+    const home = ctx.paths.home
+    const entries = activeEntries(await loadRawCatalog(home))
+    // 用户自己把 other/m1（收费）、other/free1（免费）加进了免费池
+    const body = page({ ...Object.fromEntries(FREE.map((m) => [m, ['0.000000', '0.000000'] as [string, string]])), 'other/free1': ['0.000000', '0.000000'] })
+    expect(await checkLivePrices(home, entries, { fetchImpl: fetchOf(body), userModels: ['siliconflow/other/m1', 'siliconflow/other/free1', 'zhipu/glm-x'] })).toEqual(['siliconflow'])
+    const src = (await loadLivePrices(home)).sources.siliconflow!
+    expect(Object.keys(src.removed)).toEqual([]) // 目录名单不受影响
+    expect(src.userFlagged).toEqual({ 'other/m1': { reason: 'priced', input: 1, output: 2 } })
+    // 同样的结果再查一次：没有变化
+    expect(await checkLivePrices(home, entries, { fetchImpl: fetchOf(body), userModels: ['siliconflow/other/m1', 'siliconflow/other/free1'] })).toEqual([])
+  })
 })

@@ -175,6 +175,8 @@ export async function dshCandidates(ctx: Ctx, all: All, ids?: string[]): Promise
         ...(m.contextWindow ? { contextWindow: m.contextWindow } : {}),
         ...(m.maxTokens ? { maxTokens: m.maxTokens } : {}),
         input: m.image ? ['text', 'image'] : ['text'],
+        // 推理档位（§14.56）：上游写明的或体检实测的，档位名就是发给上游的值
+        ...(m.reasoning?.length ? { reasoningEfforts: Object.fromEntries(m.reasoning.map((l) => [l, l])) } : {}),
         ...(m.rate !== undefined ? { rate: m.rate } : {}),
         ...(m.cost ? { cost: m.cost } : {}),
       })

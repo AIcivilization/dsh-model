@@ -876,6 +876,16 @@ window.__ModuleLoader__.load({
           listOpen ? h('button', { type: 'button', style: { ...S.btn, border: 'none', padding: 0, color: C.sub }, onClick: () => { const v = !showAll; setShowAll(v); try { window.localStorage.setItem(FREE_SHOW_ALL, v ? '1' : '0') } catch { /* 无痕 */ } } }, showAll ? L('▾ 收起已在签的', '▾ Hide check-ins already running') : L('▸ 也显示已在签的', '▸ Also show check-ins already running')) : null,
           h('button', { type: 'button', style: { ...S.btn, border: 'none', padding: 0, color: C.sub }, onClick: () => setShowPool(!showPool) }, showPool ? L('▾ 收起免费池顺序', '▾ Hide pool order') : L('▸ 看免费池顺序', '▸ Show pool order')),
           h('span', { style: { ...S.meta, ...S.grow, textAlign: 'right' } }, L(`目录 ${data.catalogUpdatedAt}`, `Catalog ${data.catalogUpdatedAt}`))),
+        // 你自己加进免费池的（§14.56）：我们不担保，也不替你拿掉；查到收费就在这里和 dsh 右下角提醒
+        (data.userAdded || []).length ? h('div', { style: { ...S.card, marginTop: 8, padding: '8px 14px', ...((data.userAdded || []).some((u) => u.warning) ? { borderColor: C.warn } : {}) } },
+          h('div', { style: { fontSize: 12, fontWeight: 600 } }, L(`你自己加进免费池的（${data.userAdded.length}）`, `Added to the free pool by you (${data.userAdded.length})`)),
+          h('div', { style: { ...S.meta, marginBottom: 4 } }, L('这些是你核对后自己加的，我们没有核实、不担保免费；也不会替你拿掉。能查到实时价格的，查出收费会标出来。', 'You checked and added these yourself. We have not verified them and do not vouch they are free, and we will not take them out for you. Where live prices can be read, a price shows up here.')),
+          data.userAdded.map((u) => h('div', { key: u.alias, style: { ...S.line, minHeight: 22, fontSize: 12 } },
+            h('span', { style: S.grow }, h('b', { style: { fontWeight: 500 } }, u.label), ` · ${u.model}`,
+              u.warning ? h('span', { style: { color: C.warn, marginLeft: 8 } }, u.warning.reason === 'priced'
+                ? L(`官网价格页显示收费（输入 ${u.warning.input ?? '?'} / 输出 ${u.warning.output ?? '?'} 元每百万 token），${ago(u.warning.at)}查的`, `The pricing page shows a price (input ${u.warning.input ?? '?'} / output ${u.warning.output ?? '?'} CNY per million tokens), checked ${ago(u.warning.at)}`)
+                : L(`官网价格页上找不到它，${ago(u.warning.at)}查的`, `Not on the pricing page, checked ${ago(u.warning.at)}`)) : null),
+            h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px' }, disabled: busy === u.alias, onClick: () => void act(u.alias, 'POST', '/free/model', { alias: u.alias, on: false }) }, L('移出免费池', 'Take out'))))) : null,
         (data.unverified || []).length ? h(UnverifiedList, { items: data.unverified, busy, onAdd: (it) => {
           if (!window.confirm(L(`你在官网价格页确认过「${it.label} · ${it.model}」是免费的吗？\n\n名字不能当依据：带 free、flash、lite 的收费模型越来越多（比如智谱 GLM-5.3-Flash 就收费）。\n确认后它会进免费池，模型名也写「免费」。如果它其实收费，用它会花钱。`, `Did you confirm on the official pricing page that "${it.label} · ${it.model}" is free?\n\nA name proves nothing: more and more paid models carry free, flash or lite in their names (Zhipu GLM-5.3-Flash is paid, for one).\nIt then joins the free pool and is labelled free. If it is actually paid, using it costs money.`))) return
           void act(it.alias, 'POST', '/free/model', { alias: it.alias, on: true })
@@ -1007,7 +1017,7 @@ window.__ModuleLoader__.load({
       useEffect(() => { if (!data || !data.sweeping) return undefined; const t = setInterval(load, 3000); return () => clearInterval(t) }, [data, load])
       if (!data) return null
       const act = async (method, path, body) => { try { setData(await api(method, path, body)); setErr('') } catch (e) { setErr(e.message) } }
-      const why = { no_tools: L('不支持工具调用（dsh 每次都要用工具）', 'no tool calls (dsh always uses tools)'), gone: L('模型不存在或已下线', 'model missing or retired') }
+      const why = { no_tools: L('不支持工具调用（dsh 每次都要用工具）', 'no tool calls (dsh always uses tools)'), gone: L('模型不存在或已下线', 'model missing or retired'), no_quota: L('免费档不给这个模型额度（limit: 0）', 'no free-tier quota for this model (limit: 0)') }
       return h('div', { style: S.section },
         h('div', { style: { ...S.card, padding: '10px 14px', ...(data.broken.length || data.badKeys.length ? { borderColor: C.warn } : {}) } },
           h('button', { type: 'button', 'aria-expanded': open, onClick: () => setOpen(!open), style: { background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', width: '100%', fontSize: 13, color: C.text } },
@@ -1023,6 +1033,11 @@ window.__ModuleLoader__.load({
                   ? L(`上次体检 ${ago(data.lastSweep.at)}：测了 ${data.lastSweep.checked} 个免费模型，${data.lastSweep.ok} 个请求成功（附带工具参数）、${data.lastSweep.broken} 个明确不可用${data.lastSweep.skipped ? `、${data.lastSweep.skipped} 个这次没测成` : ''}${data.lastSweep.paidSkipped ? `；${data.lastSweep.paidSkipped} 个收费模型没自动测（要测就手动点「测一下」）` : ''}`, `Last check ${ago(data.lastSweep.at)}: ${data.lastSweep.checked} free models, ${data.lastSweep.ok} requests succeeded (with tools attached), ${data.lastSweep.broken} confirmed unusable${data.lastSweep.skipped ? `, ${data.lastSweep.skipped} not reached` : ''}${data.lastSweep.paidSkipped ? `; ${data.lastSweep.paidSkipped} paid models not tested automatically` : ''}`)
                   : L('还没做过全面体检：每天自动一次，也可以现在就测', 'No full check yet: it runs daily, or start one now')),
             h('button', { type: 'button', style: { ...S.btn, padding: '2px 8px' }, disabled: Boolean(data.sweeping), onClick: () => void act('POST', '/models/check', {}) }, data.sweeping ? L('体检中…', 'Checking…') : L('现在全部检查一遍', 'Check all now'))),
+          // 推理档位（§14.56）：查实了才在 dsh 里打开；用户自己开的被上游拒了，提醒去 dsh 里关
+          data.reasoning && (data.reasoning.auto || data.reasoning.user || data.reasoning.rejectedUser.length) ? h('div', { style: { ...S.meta, marginTop: 4 } },
+            L(`推理档位：${data.reasoning.auto} 个模型已在 dsh 里打开（上游写明的，或体检实测高档确实比低档想得多）${data.reasoning.user ? `；${data.reasoning.user} 个是你在 dsh 里自己设的，保留不动` : ''}。上游拒绝推理参数的，我们开的会自动收回。`, `Reasoning levels: ${data.reasoning.auto} models have them in dsh (stated by the provider, or measured: high really thinks more than low)${data.reasoning.user ? `; ${data.reasoning.user} you set yourself in dsh are kept as they are` : ''}. Where a provider rejects them, the ones we turned on are taken back.`)) : null,
+          (data.reasoning?.rejectedUser || []).map((r) => h('div', { key: `rr-${r.model}`, style: { fontSize: 12, color: C.warn, marginTop: 2 }, title: r.detail || '' },
+            L(`${prettyModel(r.model)}：上游拒绝了推理参数，而推理档位是你在 dsh 里自己开的，我们没动。用不了的话在 dsh「设置 → 模型 → 推理等级」里关掉。`, `${prettyModel(r.model)}: the provider rejected the reasoning parameter. You turned it on in dsh yourself, so we left it. If requests fail, turn it off under dsh Settings → Models → Reasoning.`))),
           h('div', { style: { ...S.meta, marginTop: 4 } }, L('体检发送短请求并附带工具参数；成功说明接口接受了这次请求，不保证完整对话或实际工具调用都正常。', 'Checks send a short request with tools attached. Success means the endpoint accepted it; it does not guarantee a full conversation or actual tool execution.')),
           open ? h('div', { style: { marginTop: 8, fontSize: 12, lineHeight: 1.8 } },
             h('div', { style: { ...S.meta, marginBottom: 6 } }, L('证据分层：探测仅证明接口接受带工具参数的短请求；以下是 dsh API key 的真实请求记录。', 'Evidence levels: a probe only proves the endpoint accepted a short request with tool parameters; below are real requests made with the dsh API key.')),
@@ -1044,6 +1059,7 @@ window.__ModuleLoader__.load({
       const items = [
         L('只收能证明不花钱的模型：账号本身扣不到钱的（如魔搭），平台接口标明价格每一项都是 0 的（如 OpenRouter 的 :free），或者我们对照官网价格页逐个登记过的（如硅基流动的免费模型）。', 'Only models proven to cost nothing: accounts that cannot be charged (e.g. ModelScope), models the platform prices at 0 on every item (e.g. OpenRouter :free), or ones we listed one by one from the official pricing page (e.g. the free SiliconFlow models).'),
         L('收费模型永远不会自己进池。按名字猜着像免费的，只列在「可能免费、待你核对」里，你对照官网确认后才进。', 'Paid models never join by themselves. Ones that only look free are listed under "May be free" and join only after you check them.'),
+        L('你自己核对后加进来的模型，我们不担保、也不替你拿掉；能查到实时价格的，查出收费会在页面和 dsh 右下角提醒你。', 'Models you checked and added yourself: we do not vouch for them and will not take them out for you; where live prices can be read, a price triggers a reminder on this page and in the dsh corner.'),
         L('能不能扣钱取决于你账号设置的（Gemini 项目开没开结算、Groq 升没升付费档等），要你先确认一句才进。', 'Where charging depends on your account settings (Gemini billing, Groq paid tier, …), you confirm first.'),
         L('手工登记的名单超过 90 天没重新核对就自动失效。要每天签到才有的额度，当天签上了才进。', 'Hand-kept lists expire after 90 days without re-checking. Quotas that need a daily check-in join only once it succeeded that day.'),
         L('能看实时价格的平台（目前是硅基流动），每 12 小时核对一次官网价格：名单里的模型一旦不再免费、或价格页上找不到，立刻移出免费池。只减不加，宁可少用一个，也不错用收费的。', 'Where live prices can be read (SiliconFlow for now), the official prices are checked every 12 hours: a listed model that is no longer free, or missing from the pricing page, leaves the pool at once. It only ever removes: better one model fewer than a paid one used by mistake.'),
@@ -1881,20 +1897,23 @@ window.__ModuleLoader__.load({
     function FreeSpentNotice() {
       const [alerts, setAlerts] = useState([])
       const [seen, setSeen] = useState(() => { try { return window.localStorage.getItem(FREE_ALERT_SEEN) || '' } catch { return '' } })
+      const [priced, setPriced] = useState([])
       useEffect(() => {
         let stop = false
-        const tick = () => api('GET', '/free').then((r) => { if (!stop) setAlerts(r.alerts || []) }, () => {})
+        const tick = () => api('GET', '/free').then((r) => { if (!stop) { setAlerts(r.alerts || []); setPriced((r.userAdded || []).filter((u) => u.warning)) } }, () => {})
         void tick()
         const t = setInterval(tick, 10 * 60 * 1000)
         return () => { stop = true; clearInterval(t) }
       }, [])
-      const key = alerts.map((a) => a.id).join(',')
-      if (!alerts.length || seen === key) return null
+      const key = [...alerts.map((a) => a.id), ...priced.map((u) => `user:${u.alias}:${u.warning.reason}`)].join(',')
+      if ((!alerts.length && !priced.length) || seen === key) return null
       const hide = () => { setSeen(key); try { window.localStorage.setItem(FREE_ALERT_SEEN, key) } catch { /* 无痕 */ } }
       return h('div', { role: 'alert', style: { position: 'fixed', right: 16, bottom: 200, zIndex: 901, maxWidth: 380, background: C.base, color: C.text, border: `1px solid ${C.err}`, borderRadius: 10, padding: '10px 12px', boxShadow: 'var(--dsw-elevation-soft, 0 8px 30px rgba(0,0,0,.2))', fontSize: 13 } },
-        h('div', { style: { fontWeight: 600, marginBottom: 4, color: C.err } }, L('dsh-model：有平台的充值余额变少了', 'dsh-model: a paid balance went down')),
+        alerts.length ? h('div', { style: { fontWeight: 600, marginBottom: 4, color: C.err } }, L('dsh-model：有平台的充值余额变少了', 'dsh-model: a paid balance went down')) : null,
         alerts.map((a) => h('div', { key: a.id, style: { lineHeight: 1.6 } }, L(`${a.label}：¥${a.from} → ¥${a.to}，已移出免费池`, `${a.label}: ¥${a.from} → ¥${a.to}, taken out of the free pool`))),
-        h('div', { style: { ...S.meta, marginTop: 4 } }, L('到「设置 → dsh-model → 免费额度」里决定要不要放回。', 'Decide in Settings → dsh-model → Free quota whether to put it back.')),
+        priced.length ? h('div', { style: { fontWeight: 600, margin: '4px 0', color: C.warn } }, L('dsh-model：你自己加进免费池的模型查出收费', 'dsh-model: a model you added to the free pool shows a price')) : null,
+        priced.map((u) => h('div', { key: u.alias, style: { lineHeight: 1.6 } }, L(`${u.label} · ${u.model}：${u.warning.reason === 'priced' ? '官网价格页显示收费' : '官网价格页上找不到它'}。还在免费池里（是你加的，我们不替你拿掉）`, `${u.label} · ${u.model}: ${u.warning.reason === 'priced' ? 'the pricing page shows a price' : 'not on the pricing page'}. Still in the free pool (you added it; we leave it to you)`))),
+        h('div', { style: { ...S.meta, marginTop: 4 } }, L('到「设置 → dsh-model → 免费额度」里决定要不要放回或移出。', 'Decide in Settings → dsh-model → Free quota whether to keep or take them out.')),
         h('div', { style: { ...S.line, marginTop: 6, justifyContent: 'flex-end' } }, h('button', { type: 'button', style: S.btn, onClick: hide }, L('知道了', 'Got it'))))
     }
 

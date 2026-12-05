@@ -59,7 +59,8 @@ import { compatModelIndex, type Cost } from '../engine/compat.js'
 import { FreePool, parseCap, tierOf } from '../free/service.js'
 import { activeEntries, loadRawCatalog } from '../free/catalog.js'
 import { checkLivePrices } from '../free/live-price.js'
-import { learnAll, learnOne, loadModelHealth, saveModelHealth } from './model-health.js'
+import { learnAll, learnOne, loadModelHealth, REASONING_PROBE_PROMPT, reasoningDue, reasoningWorks, saveModelHealth, thinkingAmount, type ReasoningProbe } from './model-health.js'
+import { stableJson } from '../dsh/patch.js'
 import { loadCompatUpstreams } from '../engine/compat.js'
 import { customId, isCustomId, keyProvider, type CustomOpts } from '../integrations/apikeys.js'
 import { customSourceDef } from '../sources.js'
@@ -1559,7 +1560,8 @@ export class Daemon {
   /** 看一遍免费名单的实时价格（§14.55）；有来源的结果变了就重新同步。返回变了的来源 */
   async checkLivePrices(): Promise<string[]> {
     const cat = await loadRawCatalog(this.ctx.paths.home)
-    const changed = await checkLivePrices(this.ctx.paths.home, activeEntries(cat), { ...(this.ctx.owner ? { owner: this.ctx.owner } : {}), log: log_ })
+    const userModels = (await loadAll(this.ctx)).config.freePool?.include ?? []
+    const changed = await checkLivePrices(this.ctx.paths.home, activeEntries(cat), { ...(this.ctx.owner ? { owner: this.ctx.owner } : {}), log: log_, userModels })
     if (changed.length) await this.resync()
     return changed
   }
@@ -1611,6 +1613,9 @@ export class Daemon {
       }
     }
     const list = targets.slice(0, 80)
+    const h0 = await loadModelHealth(this.ctx.paths.home)
+    let probes = 0
+    let reasoningChanged = false
     this.sweepProgress = { startedAt: new Date().toISOString(), ...(only ? { source: only } : {}), total: list.length, done: 0 }
     let ok = 0
     let broken = 0
@@ -1623,6 +1628,17 @@ export class Daemon {
       last = src
       this.sweepProgress.current = alias
       const r = await this.testModel(alias, { sweep: true }).catch(() => null)
+      // 能用的模型顺便测推理档位（§14.56）：一个月测一次，每次体检最多测 20 个
+      if (r?.ok && probes < 20 && reasoningDue(h0.reasoning?.[alias])) {
+        probes++
+        await new Promise((res) => setTimeout(res, 3000))
+        const p = await this.probeReasoning(alias).catch(() => null)
+        if (p) {
+          const before = h0.reasoning?.[alias]
+          h0.reasoning = { ...h0.reasoning, [alias]: p }
+          if (before?.via !== p.via || stableJson(before?.levels ?? []) !== stableJson(p.levels ?? [])) reasoningChanged = true
+        }
+      }
       this.sweepProgress.done++
       if (r?.ok) ok++
       else if (r?.learned || (r && /工具|tool/.test(r.advice ?? ''))) broken++
@@ -1630,14 +1646,57 @@ export class Daemon {
     }
     const h = await loadModelHealth(this.ctx.paths.home)
     h.lastSweep = { at: new Date().toISOString(), checked: list.length, ok, broken, skipped, paidSkipped }
+    // 推理档位只并进这次测过的（体检期间真实请求学到的「被拒」以最新的为准）
+    for (const [alias, p] of Object.entries(h0.reasoning ?? {})) {
+      const cur = h.reasoning?.[alias]
+      if (!cur || cur.at <= p.at) h.reasoning = { ...h.reasoning, [alias]: p }
+    }
     await saveModelHealth(this.ctx.paths.home, h, this.ctx.owner)
-    log_(`daemon: model sweep${only ? ` (${only})` : ''}: ${list.length} checked, ${ok} ok, ${broken} not usable, ${skipped} skipped, ${paidSkipped} paid not tested`)
-    if (broken) await this.resync()
+    log_(`daemon: model sweep${only ? ` (${only})` : ''}: ${list.length} checked, ${ok} ok, ${broken} not usable, ${skipped} skipped, ${paidSkipped} paid not tested${probes ? `, ${probes} reasoning probed` : ''}`)
+    if (broken || reasoningChanged) await this.resync()
+  }
+
+  /**
+   * 测一个模型认不认推理档位（§14.56）：同一道要想一想的题，用 low 和 high 各问一次（不带工具，经引擎，和 dsh 一样）。
+   * high 想得明显更多（思考 token 至少 50，且是 low 的 1.5 倍以上，或 low 根本不想）才算认，声明 low / medium / high。
+   * 上游明确拒绝推理参数 → rejected；能用但两档没区别 → none；限流、超时等没测成 → null（下次再测）。
+   */
+  async probeReasoning(alias: string): Promise<ReasoningProbe | null> {
+    const all = await loadAll(this.ctx)
+    const at = () => new Date().toISOString()
+    const ask = async (effort: string): Promise<{ think: number } | { rejected: string } | null> => {
+      const res = await fetch(`http://127.0.0.1:${all.config.port}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${dshKey(all.keys)}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: alias, stream: false, max_tokens: 4096, reasoning_effort: effort, messages: [{ role: 'user', content: REASONING_PROBE_PROMPT }] }),
+        signal: AbortSignal.timeout(120_000),
+      })
+      const text = await res.text()
+      if (!res.ok) {
+        const learned = learnOne({ model: alias, source: alias.split('/')[0]!, status: res.status, message: text, at: '' })
+        return learned?.kind === 'no_reasoning' ? { rejected: text.slice(0, 200) } : null
+      }
+      return { think: thinkingAmount(text) }
+    }
+    const low = await ask('low')
+    if (!low) return null
+    if ('rejected' in low) return { via: 'rejected', at: at(), detail: low.rejected }
+    await new Promise((r) => setTimeout(r, 3000))
+    const high = await ask('high')
+    if (!high) return null
+    if ('rejected' in high) return { via: 'rejected', at: at(), detail: high.rejected }
+    const detail = `low ${low.think} / high ${high.think}`
+    return reasoningWorks(low.think, high.think) ? { via: 'probed', levels: ['low', 'medium', 'high'], at: at(), detail } : { via: 'none', at: at(), detail }
   }
 
   /** 页面：用不了的模型、被拒的 key、学到的输出上限，以及「显示用不了的模型」开关 */
-  async modelHealthView(): Promise<{ proof: ReturnType<Stats['modelProofs']>; showBroken: boolean; broken: { model: string; reason: string; message: string; at: string }[]; badKeys: { source: string; label: string; message: string; at: string }[]; maxTokens: number; verified: number; lastSweep?: NonNullable<Awaited<ReturnType<typeof loadModelHealth>>['lastSweep']>; sweeping?: NonNullable<Daemon['sweepProgress']> }> {
+  async modelHealthView(): Promise<{ proof: ReturnType<Stats['modelProofs']>; showBroken: boolean; broken: { model: string; reason: string; message: string; at: string }[]; badKeys: { source: string; label: string; message: string; at: string }[]; maxTokens: number; verified: number; reasoning: { auto: number; user: number; rejectedUser: { model: string; detail?: string; at: string }[] }; lastSweep?: NonNullable<Awaited<ReturnType<typeof loadModelHealth>>['lastSweep']>; sweeping?: NonNullable<Daemon['sweepProgress']> }> {
     const h = await loadModelHealth(this.ctx.paths.home)
+    // 推理档位（§14.56）：我们自动开了几个、用户自己设了几个；用户自己开的被上游拒了，只提醒（不替用户关）
+    const dshState = (await loadAll(this.ctx)).state.dsh
+    const autoSet = new Set(Object.values(dshState?.autoReasoning ?? {}).flatMap((m) => Object.keys(m)))
+    const userSet = new Set(Object.values(dshState?.userReasoning ?? {}).flat())
+    const rejectedUser = Object.entries(h.reasoning ?? {}).filter(([m, p]) => p.via === 'rejected' && userSet.has(m)).map(([model, p]) => ({ model, at: p.at, ...(p.detail ? { detail: p.detail } : {}) }))
     const cat = await loadKeyCatalog(this.ctx.paths.home)
     const bad = { ...Object.fromEntries(Object.entries(cat).filter(([, c]) => c.keyInvalid).map(([id, c]) => [id, { message: c.keyInvalid!, at: c.updatedAt }])), ...h.badKeys }
     return {
@@ -1647,6 +1706,7 @@ export class Daemon {
       badKeys: Object.entries(bad).map(([source, b]) => ({ source, label: keyLabel(source), ...b })),
       maxTokens: Object.keys(h.maxTokens).length,
       verified: Object.keys(h.verified ?? {}).length,
+      reasoning: { auto: autoSet.size, user: userSet.size, rejectedUser },
       ...(h.lastSweep ? { lastSweep: h.lastSweep } : {}),
       ...(this.sweepProgress ? { sweeping: this.sweepProgress } : {}),
     }
