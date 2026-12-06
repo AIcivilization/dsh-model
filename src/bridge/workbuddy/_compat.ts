@@ -2,14 +2,15 @@
 // resolveDshHome() 在移植代码里只用来放自己的状态文件（凭据副本、版本缓存），所以指向 bridge 的状态目录，而不是 dsh 的 DSH_HOME。
 
 import { open, rm } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
+import { existsSync } from 'node:fs'
+import { chooseHome } from '../../home.js'
 import { atomicWrite, ensureDir } from '../../util/fs.js'
+import { PKG_ROOT } from '../../util/pkg.js'
 
-/** bridge 的状态目录：$DSH_MODEL_HOME/workbuddy（默认 ~/.dsh-model/workbuddy） */
+/** bridge 的状态目录：<dsh-model 数据目录>/workbuddy（数据目录见 home.ts） */
 export function resolveDshHome(): string {
-  const home = process.env.DSH_MODEL_HOME ? resolve(process.env.DSH_MODEL_HOME) : join(homedir(), '.dsh-model')
-  return join(home, 'workbuddy')
+  return join(chooseHome(process.env, { pkgRoot: PKG_ROOT, vps: process.platform === 'linux' && existsSync('/opt/dsh-vps') && process.env.DSH_MODEL_MODE !== 'local' }).home, 'workbuddy')
 }
 
 export async function writeFileAtomic(file: string, data: string, options: { mode?: number; dirMode?: number } = {}): Promise<void> {

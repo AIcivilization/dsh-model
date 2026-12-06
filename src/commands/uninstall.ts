@@ -1,8 +1,7 @@
 // commands/uninstall.ts — 按台账逆序拆除：remote → dsh 接线 → 服务 → home。每步失败不中断，最后汇总
 
 import { cp, rm, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import type { Ctx } from '../context.js'
 import { requireRootInVps } from '../context.js'
@@ -92,7 +91,8 @@ export async function uninstall(ctx: Ctx, opts: { yes?: boolean; keepAuth?: bool
   })
   await step('auth-backup', async () => {
     if (!opts.keepAuth || !authCount) return
-    const dest = join(homedir(), `dsh-model-auth-backup-${timestamp()}`)
+    // 放在数据目录旁边（跟着 DSH 走；老位置时就是主目录）
+    const dest = join(dirname(ctx.paths.home), `dsh-model-auth-backup-${timestamp()}`)
     await cp(ctx.paths.auth, dest, { recursive: true, filter: (src) => !src.includes('/logs') })
     ok(L(`登录凭据已备份到 ${dest}`, `Credentials backed up to ${dest}`))
   })

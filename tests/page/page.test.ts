@@ -13,6 +13,8 @@ let handler: Handler = () => [404, {}]
 let hostInfo: unknown = { running: '1.0.0', installed: '1.0.0', restart: 'desktop' }
 let setupReplies: unknown[] = []
 let setupBodies: { poll?: boolean; action?: string }[] = []
+let backupBodies: { action?: string; password?: string; data?: string }[] = []
+let backupReply: unknown = {}
 let Section: React.ComponentType
 let Overlay: React.ComponentType
 let CheckinOverlay: React.ComponentType
@@ -31,6 +33,7 @@ beforeAll(async () => {
   w.fetch = async (url: string, opts: { body: string }) => {
     if (url === '/api-dsh-model/token') return reply(200, { token: 't' })
     if (url === '/api-dsh-model/host') return reply(200, hostInfo)
+    if (url === '/api-dsh-model/backup') return backupBodies.push(JSON.parse(opts.body)), reply(200, backupReply)
     if (url === '/api-dsh-model/setup') return setupBodies.push(JSON.parse(opts.body)), reply(200, setupReplies.length > 1 ? setupReplies.shift() : setupReplies[0])
     const [status, body] = handler(JSON.parse(opts.body))
     return reply(status, body)
@@ -119,6 +122,48 @@ describe('settings page', () => {
     await click('选模型')
     await waitText('恢复推荐')
     expect(container.textContent).toContain('已选 1 / 2')
+  })
+
+  it('data card shows where the data lives; export asks for a password twice and downloads the file (§14.58)', async () => {
+    handler = normal()
+    hostInfo = { running: '1.0.0', installed: '1.0.0', restart: 'desktop', home: '/u/.dsh-model', homeTarget: '/u/.dsh/dsh-model' }
+    backupBodies = []
+    backupReply = { name: 'dsh-model-backup-20261206.dshm-backup', data: 'AAEC' }
+    const created: string[] = []
+    ;(URL as unknown as { createObjectURL: () => string }).createObjectURL = () => (created.push('blob'), 'blob:x')
+    ;(URL as unknown as { revokeObjectURL: () => void }).revokeObjectURL = () => {}
+    await render()
+    await waitText('数据与备份')
+    expect(container.textContent).toContain('/u/.dsh-model')
+    expect(container.textContent).toContain('后台会自动搬到 /u/.dsh/dsh-model')
+    await click('导出配置')
+    const [a, b] = [...document.querySelectorAll('input[type=password]')] as HTMLInputElement[]
+    const type = async (el: HTMLInputElement, v: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await type(a!, 'secret1')
+    await type(b!, 'secret2')
+    await click('导出并下载')
+    await waitText('两次输入的密码不一样')
+    await type(b!, 'secret1')
+    await click('导出并下载')
+    await waitText('已导出 dsh-model-backup-20261206.dshm-backup')
+    expect(backupBodies[0]).toMatchObject({ action: 'export', password: 'secret1' })
+    expect(created.length).toBe(1)
+  })
+
+  it('more plugins by the author: one line, opens to cards with dsh-pick and without dsh-model', async () => {
+    handler = normal()
+    await render()
+    await waitText('本插件作者的其他作品')
+    expect(container.textContent).not.toContain('dsh-checkin-all')
+    await click('✦ 本插件作者的其他作品8 个▾')
+    await waitText('dsh-checkin-all')
+    expect(container.textContent).toContain('dsh-pick')
+    const links = [...container.querySelectorAll('a')].map((x) => x.getAttribute('href'))
+    expect(links).toContain('https://github.com/AIcivilization/dsh-pick')
+    expect(links).not.toContain('https://github.com/AIcivilization/dsh-model')
   })
 
   it('turning on an API-key source without a key opens the key dialog; saving posts the key', async () => {

@@ -3,17 +3,17 @@
 // 只做一件事：把页面的请求转给 dsh-model 守护进程的 /control/*（设计 §14.1）。
 // - 路由 /api-dsh-model/call 与 /api-dsh-model/token，挂在 dsh 自己的 webServer 上，所以先过 dsh 的登录校验；
 // - 只收同源的 POST JSON，并且要带页面令牌（宿主经 index-inject / tapIndex 注入页面，跨站网页读不到）；
-// - 守护进程的地址与控制密钥从 ~/.dsh-model/bridge.json 读（dsh 与守护进程是同一个用户），浏览器永远拿不到；
+// - 守护进程的地址与控制密钥从 <数据目录>/bridge.json 读（数据目录跟着 DSH 走，见 src/home.ts）（dsh 与守护进程是同一个用户），浏览器永远拿不到；
 // - 只转发白名单里的控制接口。
 // 写法照 dsh-vps-manager（同作者）的 routes.js。
 
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { access, readFile, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { existsSync, readFileSync } from 'node:fs'
+import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { chooseHome, uninstalledMarkers } from '../dist/home.js'
 
 /** 本包根目录：插件就是完整的 dsh-model 包，自带命令行 */
 const PKG_ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -98,8 +98,12 @@ const ALLOWED = [
   ['DELETE', /^\/login\/[A-Za-z0-9._-]{1,120}$/],
 ]
 
+/** 数据目录：跟着 DSH 走（<DSH 数据目录>/dsh-model），还没搬的先用老位置 ~/.dsh-model。和命令行同一套规则（src/home.ts） */
+function homeChoice() {
+  return chooseHome(process.env, { pkgRoot: PKG_ROOT, vps: existsSync(VPS_ROOT) })
+}
 function home() {
-  return process.env.DSH_MODEL_HOME || join(homedir(), '.dsh-model')
+  return homeChoice().home
 }
 
 async function daemonConfig() {
@@ -121,13 +125,13 @@ function json(res, code, data) {
   res.end(JSON.stringify(data))
 }
 
-function readBody(req) {
+function readBody(req, limit = 1024 * 1024) {
   return new Promise((resolve, reject) => {
     let size = 0
     const chunks = []
     req.on('data', (c) => {
       size += c.length
-      if (size > 1024 * 1024) {
+      if (size > limit) {
         reject(new Error('body too large'))
         req.destroy()
         return
@@ -152,28 +156,49 @@ const exists = (p) => access(p).then(() => true, () => false)
 /** 从页面一键执行 setup / repair（只在本机模式：VPS 上要 root，页面只给命令）。同一时间只跑一个 */
 /** 一键安装 / 修复的进度：页面每秒来取一次新输出 */
 let job = null
-function startCli(action, args) {
+function startCli(action, args, { env = {}, onExit } = {}) {
   if (job && job.running) return job
   job = { action, running: true, output: '', code: null, startedAt: Date.now() }
   const current = job
   const child = spawn(process.execPath, [join(PKG_ROOT, 'bin/dsh-model.js'), ...args], {
     windowsHide: true,
     // dsh 桌面版可能跑在 Electron 里：让它当普通 Node 用
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NO_COLOR: '1', FORCE_COLOR: '0' },
+    env: { ...process.env, ...env, ELECTRON_RUN_AS_NODE: '1', NO_COLOR: '1', FORCE_COLOR: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   const add = (b) => { current.output = (current.output + b.toString().replace(/\x1b\[[0-9;]*m/g, '')).slice(-20000) }
   child.stdout.on('data', add)
   child.stderr.on('data', add)
   const timer = setTimeout(() => child.kill('SIGTERM'), 10 * 60 * 1000)
-  const done = (code) => { clearTimeout(timer); current.running = false; current.code = code }
+  const done = (code) => { clearTimeout(timer); current.running = false; current.code = code; onExit?.() }
   child.on('error', (e) => { add(`\n${e.message}`); done(-1) })
   child.on('exit', (code) => done(code ?? -1))
   return job
 }
 
-/** 「用户卸载过」的标记，和 src/commands/uninstall.ts 的 uninstalledMarker 同一个路径 */
-const uninstalledMarker = () => `${home()}.uninstalled`
+/** 跑一次命令行、等它结束（导出备份用：几秒钟的事，不占「一键安装」的进度） */
+function runCli(args, env = {}) {
+  return new Promise((resolve) => {
+    let output = ''
+    const child = spawn(process.execPath, [join(PKG_ROOT, 'bin/dsh-model.js'), ...args], {
+      windowsHide: true,
+      env: { ...process.env, ...env, ELECTRON_RUN_AS_NODE: '1', NO_COLOR: '1', FORCE_COLOR: '0' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    const add = (b) => { output = (output + b.toString()).slice(-4000) }
+    child.stdout.on('data', add)
+    child.stderr.on('data', add)
+    const timer = setTimeout(() => child.kill('SIGTERM'), 2 * 60 * 1000)
+    child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, output: e.message }) })
+    child.on('exit', (code) => { clearTimeout(timer); resolve({ code: code ?? -1, output: output.replace(/\x1b\[[0-9;]*m/g, '') }) })
+  })
+}
+
+/** 「用户卸载过」的标记，和 src/commands/uninstall.ts 的 uninstalledMarker 同一个规则（还没搬时老位置旁边的也算） */
+async function wasUninstalled() {
+  for (const m of uninstalledMarkers(homeChoice())) if (await exists(m)) return true
+  return false
+}
 
 /**
  * dsh 加载插件时，这台还没装好就在后台自动装（用户："插件市场装上就装好"）。
@@ -187,16 +212,27 @@ export async function autoSetupSkipReason() {
   if (process.env.DSH_MODEL_NO_AUTO_SETUP) return 'disabled'
   if (await exists(VPS_ROOT)) return 'vps'
   if (await exists(join(home(), 'bridge.json'))) return 'configured'
-  if (await exists(uninstalledMarker())) return 'uninstalled'
+  if (await wasUninstalled()) return 'uninstalled'
   return null
 }
 
 async function autoSetup() {
   if (autoSetupTried) return
   autoSetupTried = true
-  if (await autoSetupSkipReason()) return
   const lang = /^zh/i.test(Intl.DateTimeFormat().resolvedOptions().locale || process.env.LANG || '') ? 'zh' : 'en'
+  // 数据还在老位置 ~/.dsh-model：后台跑一次 repair，搬到 DSH 的数据目录下（§14.58，issue #7）
+  if (await moveSkipReason() === null) return void startCli('repair', ['repair', '--lang', lang])
+  if (await autoSetupSkipReason()) return
   startCli('setup', ['setup', '--skip-dsh-plugin', '--lang', lang])
+}
+
+/** 要不要后台搬数据目录：要就返回 null。导出给测试 */
+export async function moveSkipReason() {
+  if (process.env.DSH_MODEL_NO_AUTO_SETUP) return 'disabled'
+  const c = homeChoice()
+  if (!c.pendingMove) return 'not-needed'
+  if (!(await exists(join(c.legacy, 'bridge.json')))) return 'not-configured'
+  return null
 }
 
 /** a 比 b 新吗（只比数字段，0.31.0 > 0.29.0）。导出给测试 */
@@ -234,7 +270,7 @@ async function checkDaemonVersion({ force = false } = {}) {
   const v = await daemonVersion().catch(() => null)
   if (!v) return daemonState
   daemonState.version = v
-  if (!RUNNING_VERSION || !isNewerVersion(RUNNING_VERSION, v) || (await exists(uninstalledMarker()))) {
+  if (!RUNNING_VERSION || !isNewerVersion(RUNNING_VERSION, v) || (await wasUninstalled())) {
     daemonState.upgrade = null
     return daemonState
   }
@@ -336,7 +372,10 @@ export function apply(ctx) {
           const mode = await restartMode()
           if (body.action !== 'restart') {
             const d = await checkDaemonVersion().catch(() => daemonState)
+            const c = homeChoice()
             return json(res, 200, {
+              home: c.home,
+              ...(c.pendingMove ? { homeTarget: c.target } : {}),
               running: RUNNING_VERSION,
               installed: await installedVersion(),
               restart: mode,
@@ -381,12 +420,54 @@ export function apply(ctx) {
           }
           // { poll: true }：只取进度；否则开始（已经在跑就接着看同一个）
           // local / uninstalled：页面据此决定接着看后台安装、显示结果，还是自己开始
-          const extra = { local: true, uninstalled: await exists(uninstalledMarker()) }
+          const extra = { local: true, uninstalled: await wasUninstalled() }
           if (body.poll) return json(res, 200, job ? { running: job.running, output: job.output, code: job.code, action: job.action, ...extra } : { running: false, output: '', code: null, ...extra })
           const action = body.action === 'repair' ? 'repair' : 'setup'
           const lang = body.lang === 'en' ? 'en' : 'zh'
           const j = startCli(action, action === 'repair' ? ['repair', '--lang', lang] : ['setup', '--skip-dsh-plugin', '--lang', lang])
           return json(res, 200, { running: j.running, output: j.output, code: j.code, action: j.action })
+        },
+      }),
+    )
+
+    // 导出 / 导入配置（§14.58，issue #7）：重装系统、换电脑后一键恢复。备份整份加密，密码不进命令行参数（走环境变量）
+    // { action: 'export', password } → { name, data(base64) }；{ action: 'import', password, data } → 和一键安装同一个进度（/setup 的 poll）
+    track(
+      ws.register({
+        kind: 'exact',
+        path: '/api-dsh-model/backup',
+        handler: async (req, res) => {
+          const bad = check(req, token)
+          if (bad) return json(res, bad.code, { error: { code: 'refused', message: bad.error } })
+          let body
+          try {
+            body = JSON.parse((await readBody(req, 40 * 1024 * 1024)) || '{}')
+          } catch {
+            return json(res, 400, { error: { code: 'invalid_json', message: 'invalid JSON' } })
+          }
+          if (await exists(VPS_ROOT)) return json(res, 409, { error: { code: 'vps', message: 'on dsh-vps run: sudo dsh-model backup export|import' } })
+          const password = String(body.password ?? '')
+          const lang = body.lang === 'en' ? 'en' : 'zh'
+          const tmp = join(home(), 'tmp')
+          await mkdir(tmp, { recursive: true }).catch(() => {})
+          const file = join(tmp, `backup-${randomBytes(6).toString('hex')}.dshm-backup`)
+          const env = { DSH_MODEL_BACKUP_PASSWORD: password }
+          if (body.action === 'export') {
+            const r = await runCli(['backup', 'export', file, '--lang', lang], env)
+            const data = r.code === 0 ? await readFile(file).catch(() => null) : null
+            await rm(file, { force: true }).catch(() => {})
+            if (!data) return json(res, 400, { error: { code: 'export_failed', message: r.output.trim().split('\n').pop() || 'export failed' } })
+            const d = new Date()
+            const name = `dsh-model-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.dshm-backup`
+            return json(res, 200, { name, data: data.toString('base64') })
+          }
+          if (body.action === 'import') {
+            if (job && job.running) return json(res, 409, { error: { code: 'busy', message: 'another task is running' } })
+            await writeFile(file, Buffer.from(String(body.data ?? ''), 'base64'), { mode: 0o600 })
+            const j = startCli('import', ['backup', 'import', file, '--lang', lang], { env, onExit: () => void rm(file, { force: true }).catch(() => {}) })
+            return json(res, 200, { running: j.running, output: j.output, code: j.code, action: j.action })
+          }
+          return json(res, 400, { error: { code: 'bad_action', message: 'export or import' } })
         },
       }),
     )

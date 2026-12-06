@@ -1,14 +1,15 @@
 // context.ts — 运行模式与所有路径
 //
-// local：普通用户在 Mac / Linux 上自用，状态在 ~/.dsh-model，服务是用户级的
+// local：普通用户在 Mac / Linux / Windows 上自用，状态跟着 DSH 走：<DSH 数据目录>/dsh-model（见 home.ts），服务是用户级的
 // vps  ：检测到 dsh-vps（/opt/dsh-vps），需要 root；引擎以 dsh 用户运行，状态在 /home/dsh/.dsh-model
 //
 // 测试与特殊场景可用环境变量覆盖：DSH_MODEL_MODE、DSH_MODEL_HOME、DSH_HOME、DSH_MODEL_SERVICE=none
 
 import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DshModelError } from './errors.js'
+import { chooseHome, resolveDshHome, type HomeChoice } from './home.js'
+import { PKG_ROOT } from './util/pkg.js'
 import { L } from './i18n.js'
 import type { Owner } from './util/fs.js'
 import { run } from './util/exec.js'
@@ -46,6 +47,8 @@ export interface Ctx {
   runAs?: string
   /** dsh 的 DSH_HOME */
   dshHome: string
+  /** 数据目录是怎么选的：还在老位置 ~/.dsh-model 时 setup / repair 会搬（home-move.ts） */
+  homeChoice?: HomeChoice
   isRoot: boolean
   /** DSH_MODEL_SERVICE=none 时跳过系统服务（测试用，引擎由调用方自己起） */
   serviceDisabled: boolean
@@ -89,11 +92,12 @@ export async function createContext(env: NodeJS.ProcessEnv = process.env): Promi
   const serviceDisabled = env.DSH_MODEL_SERVICE === 'none'
 
   if (mode === 'vps') {
-    const home = env.DSH_MODEL_HOME ? resolve(env.DSH_MODEL_HOME) : join(VPS_USER_HOME, '.dsh-model')
+    const homeChoice = chooseHome(env, { pkgRoot: PKG_ROOT, vps: true })
     return {
       mode,
       platform,
-      paths: makePaths(home),
+      paths: makePaths(homeChoice.home),
+      homeChoice,
       owner: await lookupOwner(VPS_USER),
       runAs: VPS_USER,
       dshHome: env.DSH_HOME ? resolve(env.DSH_HOME) : join(VPS_USER_HOME, '.dsh'),
@@ -103,12 +107,13 @@ export async function createContext(env: NodeJS.ProcessEnv = process.env): Promi
     }
   }
 
-  const home = env.DSH_MODEL_HOME ? resolve(env.DSH_MODEL_HOME) : join(homedir(), '.dsh-model')
+  const homeChoice = chooseHome(env, { pkgRoot: PKG_ROOT })
   return {
     mode,
     platform,
-    paths: makePaths(home),
-    dshHome: env.DSH_HOME ? resolve(env.DSH_HOME) : join(homedir(), '.dsh'),
+    paths: makePaths(homeChoice.home),
+    homeChoice,
+    dshHome: resolveDshHome(env, PKG_ROOT),
     isRoot,
     serviceDisabled,
     env,

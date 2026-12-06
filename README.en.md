@@ -233,7 +233,8 @@ See the [design doc](docs/DESIGN.md) (Chinese).
 - Some subscription sign-ins and check-in integrations use credentials or product interfaces outside their official clients and may be restricted by provider terms. Review the source-specific notice before enabling them.
 - Windows 10 / 11 (x64, ARM64), macOS and Linux, Node ≥ 20.
 - The engine ships with npm, so no proxy is needed: the engine (CLIProxyAPI) is split into per-platform npm packages, and installing dsh-model pulls only the one for your platform (npm has mirrors in China), so setup no longer needs GitHub. Only when no package exists for your platform does it fall back to downloading from GitHub: setup then uses the system proxy (Windows, macOS) or `HTTPS_PROXY` automatically, and you can pass `--proxy <url>` or download the file yourself and set `DSH_MODEL_ENGINE_ARCHIVE`.
-- Windows: the background services start at sign-in with no window. If an antivirus blocks them (the program is gone or will not start), trust `%USERPROFILE%\.dsh-model` and run `dsh-model repair`.
+- Data lives with DSH: it is kept in DSH's data folder (by default `~/.dsh/dsh-model`; a portable DSH keeps it in its own folder), so copying DSH takes it along; the pre-0.39.0 `~/.dsh-model` is moved there automatically. Before reinstalling the system or moving computers, export your settings under Settings → dsh-model → Data & backup (an encrypted file protected by a password you set) and import it afterwards; from the command line it is `dsh-model backup export` / `backup import <file>`.
+- Windows: the background services start at sign-in with no window. If an antivirus blocks them (the program is gone or will not start), trust the dsh-model data folder (by default `%USERPROFILE%\.dsh\dsh-model`; for a portable DSH it is inside DSH's own data folder) and run `dsh-model repair`.
 
 ## Contributors
 
@@ -243,6 +244,7 @@ Thanks to the people whose reports made dsh-model better:
 - [@sirius0427](https://github.com/sirius0427): configurable address for Ollama / LM Studio on another machine ([#2](https://github.com/AIcivilization/dsh-model/issues/2))
 - [@boyingliu01](https://github.com/boyingliu01): Trae check-in reads the Trae CLI sign-in, with the diagnosis and a patch ([#3](https://github.com/AIcivilization/dsh-model/issues/3))
 - [@yan896455089-glitch](https://github.com/yan896455089-glitch): Zhipu free models missing from the list, and paid Flash models flagged free by name ([#5](https://github.com/AIcivilization/dsh-model/issues/5))
+- [@a4you2163](https://github.com/a4you2163): data lives with DSH (portable-friendly, off the system drive), plus settings export / import ([#7](https://github.com/AIcivilization/dsh-model/issues/7))
 
 Questions or ideas are welcome as [issues](https://github.com/AIcivilization/dsh-model/issues).
 

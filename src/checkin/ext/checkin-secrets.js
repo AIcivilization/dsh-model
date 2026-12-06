@@ -10,11 +10,15 @@ import { randomBytes } from 'node:crypto'
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { chooseHome } from '../../home.js'
+import { PKG_ROOT } from '../../util/pkg.js'
 import { fileKey, serialized } from '../../util/serial.js'
 
-/** dsh-model 的数据目录（守护进程启动时一定带着 DSH_MODEL_HOME） */
+/** dsh-model 的数据目录（守护进程启动时一定带着 DSH_MODEL_HOME；没带就按 home.ts 的规则找） */
 export function pluginHome(env = process.env) {
-  return env.DSH_MODEL_HOME ? resolve(env.DSH_MODEL_HOME) : join(env.HOME || homedir(), '.dsh-model')
+  if (env.DSH_MODEL_HOME) return resolve(env.DSH_MODEL_HOME)
+  return chooseHome(env, { pkgRoot: PKG_ROOT, userHome: env.HOME || homedir(), vps: process.platform === 'linux' && existsSync('/opt/dsh-vps') && env.DSH_MODEL_MODE !== 'local' }).home
 }
 
 export function secretsPath(env = process.env) {

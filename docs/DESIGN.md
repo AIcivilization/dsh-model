@@ -145,10 +145,10 @@ bridge 的职责只有一件：把"WorkBuddy 私有接口 + App 登录态"变成
 
 ## 4. 本地状态
 
-所有状态集中放在 `$DSH_MODEL_HOME`（默认 `~/.dsh-model/`），目录权限 `0700`：
+所有状态集中放在一个数据目录里，目录权限 `0700`。位置跟着 DSH 走（§14.58）：`$DSH_MODEL_HOME` 明说的优先；否则是 `<DSH 的数据目录>/dsh-model`（DSH 的数据目录 = `DSH_HOME`，或从插件所在位置 `<DSH 数据目录>/profiles/<p>/node_modules/dsh-model` 认出来，默认 `~/.dsh`）。0.39.0 之前在 `~/.dsh-model/`，setup / repair 时自动搬过来。dsh-vps 上仍是 `/home/dsh/.dsh-model/`。
 
 ```
-~/.dsh-model/
+<数据目录>/
 ├── config.json              # dsh-model 自身配置（§4.1）
 ├── state.json               # 安装记录：服务管理器、端口、引擎版本、dsh 接线位置、生成过的文件清单
 ├── engine/
@@ -378,6 +378,19 @@ dsh-model/
 
 ---
 
+### 14.58 数据跟着 DSH 走；导出 / 导入配置（0.39.0，issue #7）
+
+用户（issue #7）：插件往 `C:\Users\<用户>\.dsh-model` 写了 70 MB，便携版 DSH 拷到 U 盘带不走，重装系统 C 盘一格式化就没了；建议装到 DSH 所在目录，并加「导出数据、导入数据」。作者：「无论是否便携版，数据跟着 DSH 走才对。同时增加导出 / 导入配置，就完美解决老数据留存问题。」
+
+- **数据目录**（`src/home.ts`，插件宿主端直接引用 `dist/home.js`，两边规则一样）：`DSH_MODEL_HOME` > `<DSH 数据目录>/dsh-model`。DSH 数据目录 = `DSH_HOME` > 从本包位置认出（`…/profiles/<p>/node_modules/dsh-model`，pnpm 的真实路径 `…/node_modules/.pnpm/x@v/node_modules/x` 也认得出）> `~/.dsh`。便携版 DSH 把 profiles 放在自己目录里，所以不用用户设任何东西，整个 DSH 拷走数据就跟着走。和 dsh-pick、dsh-market 等插件放在 `~/.dsh/<插件名>` 的做法一致。
+- **老数据搬家**（`src/home-move.ts`）：老位置 `~/.dsh-model` 还在、新位置没有时，先照旧用老位置（命令行、插件、守护进程都能找到），setup / repair 开头搬：停引擎和 bridge（Windows 上运行中的程序占着文件）→ 同盘 rename，跨盘（便携版在 D 盘）复制再删 → state.json 里指向老目录的路径改掉 → Windows 的 `engine/current` 目录联接是绝对路径，重新指 →「卸载过」标记跟着走。之后 setup / repair 照常按新路径重装服务。搬不动就留在老位置继续用，下次再试。插件加载后发现还在老位置，会在后台跑一次 repair（不用等版本升级触发）。
+- **dsh-vps 不变**：仍是 `/home/dsh/.dsh-model`，root 的管理小服务认这个路径，服务器也没有 C 盘问题。
+- **AppData\Local\pnpm-cache / pnpm-state** 是 DSH 插件市场自带的 pnpm 写的，装任何插件都有，不归 dsh-model 管。
+- **换一台机器**：便携版拷过去后，开机自启（Windows 注册表 Run 键、macOS LaunchAgents）是那台机器上的，要在那台点一次「修复」（页面在服务连不上时会给按钮）。
+- **导出 / 导入配置**（`src/commands/backup.ts`，`dsh-model backup export [文件]` / `backup import <文件>`，页面「数据与备份」卡片）：备份 = 数据目录里用户的东西（各家登录、API key、访问 key、签到账号、各项设置、统计），不带引擎程序、日志、临时文件、服务登记、台账 `state.json`、`bridge.json`、`engine.yaml`、`mgmt.json`。里面有凭据，整份加密：gzip 后 AES-256-GCM，密钥由用户设的密码（至少 6 位）经 scrypt 派生，文件头 `DSHMBAK1`，扩展名 `.dshm-backup`。密码走环境变量 `DSH_MODEL_BACKUP_PASSWORD` 或终端里提示输入，不进命令行参数。导入：先把这台现在的数据另存到 `backups/before-import-<时间>/`，再覆盖；`config.json` 里属于这台机器的（端口、引擎版本、对外访问、代理、bridge、dsh profile）保留这台的；只写数据目录里面的相对路径。装好了的接着 repair（服务重启、重新接进 dsh），没装的提示先 setup。页面导入走和一键安装同一个进度。
+- **卸载时「备份登录凭据」** 放在数据目录旁边（原来是主目录）。
+- **页面最下面「✦ 本插件作者的其他作品」**：一行，点开是卡片，写法照 dsh-pick 的「作者的其他作品」，列表把 dsh-model 换成 dsh-pick。只放 GitHub / npm 链接，不请求任何接口。
+
 ## 13. 风险
 
 | 风险 | 对策 |
@@ -386,7 +399,7 @@ dsh-model/
 | 引擎配置格式或行为变化 | 锁定版本加 sha256；升级前先跑 e2e；引擎配置只由 dsh-model 生成 |
 | dsh 配置格式变化（预览期） | 校验版本区间；managed block 加哈希还原；fixture 测试 |
 | 引擎项目停更或改协议 | fork 兜底（§8） |
-| 本机凭据泄漏 | home 目录 0700、auth 和 keys 文件 0600；日志脱敏；不提供凭据导出功能 |
+| 本机凭据泄漏 | home 目录 0700、auth 和 keys 文件 0600；日志脱敏；凭据只以加密形式导出（签到账号复制 §14.20 要提取码，配置备份 §14.58 要用户设的密码） |
 
 ---
 

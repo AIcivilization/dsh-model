@@ -1378,14 +1378,159 @@ window.__ModuleLoader__.load({
             [[L('更新', 'Update'), info.commands.update], [L('卸载', 'Uninstall'), info.commands.uninstall]].map(([t, c]) => h('div', { key: c, style: { ...S.line, minHeight: 30 } },
               h('span', { style: { ...S.meta, width: 40 } }, t), h('code', { style: { ...S.mono, ...S.grow } }, c), h(CopyButton, { get: c })))) : null,
           confirming ? h('div', { style: { marginTop: 10, padding: 10, border: `1px solid ${C.err}`, borderRadius: 8 } },
-            h('div', { style: { fontSize: 13, color: C.text, lineHeight: 1.7 } }, L('卸载会：关闭对外访问 → 移除这个管理页 → 把 dsh 里的模型配置还原 → 停止并删除引擎与守护进程 → 删除 ~/.dsh-model（含各家登录、OpenCode key、WorkBuddy 令牌副本）。', 'Uninstall will: turn off remote access → remove this page → restore dsh\'s model config → stop and delete the engine and daemon → delete ~/.dsh-model (including sign-ins, the OpenCode key and WorkBuddy token copies).')),
+            h('div', { style: { fontSize: 13, color: C.text, lineHeight: 1.7 } }, L('卸载会：关闭对外访问 → 移除这个管理页 → 把 dsh 里的模型配置还原 → 停止并删除引擎与守护进程 → 删除 dsh-model 的数据目录（含各家登录、OpenCode key、WorkBuddy 令牌副本；想留着可以先在上面「导出配置」）。', 'Uninstall will: turn off remote access → remove this page → restore dsh\'s model config → stop and delete the engine and daemon → delete the dsh-model data folder (including sign-ins, the OpenCode key and WorkBuddy token copies).')),
             h('label', { style: { ...S.line, fontSize: 13, marginTop: 6, cursor: 'pointer' } },
               h('input', { type: 'checkbox', checked: keepAuth, onChange: (e) => setKeepAuth(e.target.checked) }),
-              L('先把各家登录凭据备份到主目录（以后重装可以拷回来）', 'Back up provider sign-ins to the home folder first (to reuse after reinstalling)')),
+              L('先把各家登录凭据备份到数据目录旁边（以后重装可以拷回来）', 'Back up provider sign-ins next to the data folder first (to reuse after reinstalling)')),
             h('div', { style: { ...S.line, marginTop: 8 } },
               h('button', { type: 'button', style: { ...S.btnPrimary, background: C.err }, disabled: starting, onClick: () => void start('uninstall') }, starting ? L('正在开始…', 'Starting…') : L('确认卸载', 'Uninstall')),
               h('button', { type: 'button', style: S.btn, onClick: () => setConfirming(false) }, L('取消', 'Cancel')))) : null,
           err ? h('div', { style: { fontSize: 12, color: C.err, marginTop: 6 } }, err) : null))
+    }
+
+    /** 调宿主的其他接口（/api-dsh-model/setup、/backup）：令牌过期悄悄换一次 */
+    async function hostPost(path, body, retried) {
+      const r = await fetch(path, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', 'x-dsh-model-token': token },
+        body: JSON.stringify(body),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (r.status === 403 && !retried && j?.error?.code === 'refused') { await refreshToken(); return hostPost(path, body, true) }
+      if (!r.ok || j?.error) throw new Error(j?.error?.message || `HTTP ${r.status}`)
+      return j
+    }
+
+    /**
+     * 数据与备份（设计 §14.58，issue #7）：数据目录跟着 DSH 走；导出 / 导入配置（加密备份文件），重装系统、换电脑后一键恢复
+     */
+    function DataCard({ host }) {
+      const [mode, setMode] = useState('')
+      const [pw, setPw] = useState('')
+      const [pw2, setPw2] = useState('')
+      const [file, setFile] = useState(null)
+      const [busy, setBusy] = useState(false)
+      const [msg, setMsg] = useState('')
+      const [log, setLog] = useState('')
+      const close = () => { if (busy) return; setMode(''); setPw(''); setPw2(''); setFile(null); setMsg(''); setLog('') }
+      const lang = isZh() ? 'zh' : 'en'
+      const doExport = async () => {
+        if (pw.length < 6) return setMsg(L('密码至少 6 位', 'At least 6 characters'))
+        if (pw !== pw2) return setMsg(L('两次输入的密码不一样', 'The passwords do not match'))
+        setBusy(true)
+        setMsg(L('正在导出…', 'Exporting…'))
+        try {
+          const r = await hostPost('/api-dsh-model/backup', { action: 'export', password: pw, lang })
+          const bin = window.atob(r.data)
+          const bytes = new Uint8Array(bin.length)
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+          const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }))
+          const a = document.createElement('a')
+          a.href = url
+          a.download = r.name
+          document.body.appendChild(a)
+          a.click()
+          a.remove()
+          setTimeout(() => URL.revokeObjectURL(url), 10_000)
+          setMsg(L(`已导出 ${r.name}。把它和密码一起存好（比如 U 盘、网盘），导入时要用同一个密码。`, `Exported ${r.name}. Keep it with the password (USB drive, cloud drive); import needs the same password.`))
+        } catch (e) {
+          setMsg(e.message)
+        } finally {
+          setBusy(false)
+        }
+      }
+      const doImport = async () => {
+        if (!file) return setMsg(L('先选备份文件', 'Choose a backup file first'))
+        if (!pw) return setMsg(L('填导出时设的密码', 'Enter the password set when exporting'))
+        if (!window.confirm(L('导入会用备份覆盖这台机器上的 dsh-model 设置和登录（这台现在的会先另存一份到 backups 目录），然后重启后台服务。继续？', 'Importing replaces dsh-model settings and sign-ins on this machine with the backup (the current ones are saved to the backups folder first), then restarts the background services. Continue?'))) return
+        setBusy(true)
+        setMsg('')
+        try {
+          const buf = new Uint8Array(await file.arrayBuffer())
+          let bin = ''
+          for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000))
+          let j = await hostPost('/api-dsh-model/backup', { action: 'import', password: pw, data: window.btoa(bin), lang })
+          while (j.running) {
+            setLog(j.output || '')
+            await new Promise((r) => setTimeout(r, 1000))
+            j = await hostPost('/api-dsh-model/setup', { poll: true })
+          }
+          setLog(j.output || '')
+          setMsg(j.code === 0 ? L('导入完成。', 'Import complete.') : L('导入没有完成，看上面的输出。', 'Import did not finish; see the output above.'))
+        } catch (e) {
+          setMsg(e.message)
+        } finally {
+          setBusy(false)
+        }
+      }
+      return h('div', { style: S.section },
+        h('div', { style: S.h }, L('数据与备份', 'Data & backup')),
+        h('p', { style: S.note }, L('dsh-model 的数据跟着 DSH 走，放在 DSH 的数据目录里；便携版 DSH 整个拷走，数据也一起带走。重装系统或换电脑前，导出一份配置备份，装好后导入就能恢复。', 'dsh-model keeps its data inside DSH\'s data folder, so copying a portable DSH takes it along. Before reinstalling the system or moving to another computer, export a settings backup and import it afterwards.')),
+        h('div', { style: { ...S.card, padding: '12px 14px' } },
+          host && host.home ? h('div', { style: { ...S.line, alignItems: 'flex-start' } },
+            h('span', { style: { ...S.meta, width: 64, flex: 'none', lineHeight: '20px' } }, L('数据目录', 'Data folder')),
+            h('span', { style: S.grow },
+              h('code', { style: { ...S.mono, wordBreak: 'break-all' } }, host.home),
+              host.homeTarget ? h('div', { style: { ...S.meta, color: C.warn, marginTop: 2 } }, L(`还在老位置，后台会自动搬到 ${host.homeTarget}`, `Still in the old place; it is moved to ${host.homeTarget} in the background`)) : null),
+            h(CopyButton, { get: host.home })) : null,
+          h('div', { style: { ...S.line, marginTop: host && host.home ? 8 : 0 } },
+            h('span', { style: { ...S.meta, ...S.grow } }, L('备份包含各家登录、API key、访问 key、签到账号和各项设置，整份用你设的密码加密。', 'The backup holds sign-ins, API keys, access keys, check-in accounts and settings, all encrypted with a password you set.')),
+            h('button', { type: 'button', style: S.btn, onClick: () => setMode('export') }, L('导出配置', 'Export settings')),
+            h('button', { type: 'button', style: S.btn, onClick: () => setMode('import') }, L('导入配置', 'Import settings')))),
+        mode === 'export' ? h(Modal, { title: L('导出配置', 'Export settings'), onClose: close },
+          h('p', { style: S.note }, L('设一个密码（至少 6 位）。备份里有你的登录凭据，没有密码打不开；忘了密码就只能重新登录。', 'Set a password (6+ characters). The backup contains your sign-ins and cannot be opened without it; a forgotten password means signing in again.')),
+          h('div', { style: { display: 'grid', gap: 8 } },
+            h('input', { type: 'password', style: S.input, placeholder: L('密码', 'Password'), value: pw, onChange: (e) => setPw(e.target.value), 'aria-label': L('密码', 'Password') }),
+            h('input', { type: 'password', style: S.input, placeholder: L('再输一次', 'Again'), value: pw2, onChange: (e) => setPw2(e.target.value), 'aria-label': L('再输一次', 'Again') })),
+          h('div', { style: { ...S.line, marginTop: 10 } }, h('span', { style: S.grow }),
+            h('button', { type: 'button', style: S.btnPrimary, disabled: busy, onClick: () => void doExport() }, busy ? L('导出中…', 'Exporting…') : L('导出并下载', 'Export and download'))),
+          msg ? h('div', { style: { ...S.meta, marginTop: 8 } }, msg) : null) : null,
+        mode === 'import' ? h(Modal, { title: L('导入配置', 'Import settings'), onClose: close },
+          h('p', { style: S.note }, L('选之前导出的备份文件（.dshm-backup），填导出时设的密码。这台机器的端口、对外访问等本机设置保持不变。', 'Choose a backup file exported earlier (.dshm-backup) and enter its password. This machine\'s port, remote access and other local settings stay as they are.')),
+          h('div', { style: { display: 'grid', gap: 8 } },
+            h('input', { type: 'file', accept: '.dshm-backup', disabled: busy, onChange: (e) => setFile(e.target.files && e.target.files[0] ? e.target.files[0] : null), style: { fontSize: 12, color: C.text }, 'aria-label': L('备份文件', 'Backup file') }),
+            h('input', { type: 'password', style: S.input, placeholder: L('密码', 'Password'), value: pw, disabled: busy, onChange: (e) => setPw(e.target.value), 'aria-label': L('密码', 'Password') })),
+          h('div', { style: { ...S.line, marginTop: 10 } }, h('span', { style: S.grow }),
+            h('button', { type: 'button', style: S.btnPrimary, disabled: busy, onClick: () => void doImport() }, busy ? L('导入中…', 'Importing…') : L('导入', 'Import'))),
+          log ? h('pre', { style: { ...S.mono, ...S.card, padding: 10, maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', margin: '10px 0 0' } }, log) : null,
+          msg ? h('div', { style: { ...S.meta, marginTop: 8 } }, msg) : null) : null)
+    }
+
+    // —— 本插件作者的其他作品（写法照 dsh-pick 的「作者的其他作品」）：页面最下面一行，点开是卡片 ——
+    // 只是介绍：链接到 GitHub / npm，不请求任何接口；装插件请用 dsh 的插件市场
+    const OUR_WORKS = [
+      { n: 'dsh-pick', d: L('插件选型助手：几个插件市场和 npm 的 3 万多个插件合成一个榜，去噪排名、AI 精选、一键安装', 'Plugin picker: 30k+ plugins from the markets and npm in one ranked list, AI picks, one-click install') },
+      { n: 'dsh-vps-manager', d: L('在 DSH 里通过 SSH 管理 VPS：不花 token 的命令、对话里的终端、按风险分级确认的 AI 工具', 'Manage your VPS over SSH in DSH: zero-token commands, an in-chat terminal, risk-tiered AI tools') },
+      { n: 'dsh-vps', d: L('把 DSH 部署到自己的 VPS：登录网关、自动 HTTPS、systemd 守护、一键升级', 'Ship DSH to your own VPS: login gateway, automatic HTTPS, systemd supervision, one-click upgrades') },
+      { n: 'dsh-her', d: L('DSH 桌面女友：住在桌面上、壁纸里或网页里，语音聊天，会先开口，记得你', 'A desktop companion: lives on your desktop or wallpaper, talks by voice, speaks first, remembers you') },
+      { n: 'dsh-mishu', d: L('开发者秘书：统一整理 GitHub、邮件、网页关注、提醒和随手记', 'A secretary for developers: GitHub, email, watched pages, reminders and notes in one place') },
+      { n: 'dsh-tingdong', d: L('听懂：把英文有声书或文档变成听力课，带字幕和中文配音', 'Turn English audiobooks or documents into listening lessons with subtitles and Chinese voice-over') },
+      { n: 'dsh-audiobook', d: L('搜书听：搜书、听书、转 MP3 下载、语音记心得', 'Search books, listen, download MP3 with subtitles, voice-note your thoughts') },
+      { n: 'dsh-checkin-all', d: L('每日自动签到领积分：十几个 AI 服务，凭据从本机 App 自动读，零配置', 'Daily auto check-in for a dozen AI services, credentials read from local apps, zero setup') },
+    ]
+    const GH_ICON = h('svg', { viewBox: '0 0 16 16', width: 13, height: 13, fill: 'currentColor', 'aria-hidden': 'true' }, h('path', { d: 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A7.99 7.99 0 0 0 16 8c0-4.42-3.58-8-8-8z' }))
+    const NPM_ICON = h('svg', { viewBox: '0 0 16 16', width: 13, height: 13, 'aria-hidden': 'true' }, h('path', { fill: '#cb3837', d: 'M0 0h16v16H0z' }), h('path', { fill: '#fff', d: 'M3 3h10v10h-2.5V5.5H8V13H3z' }))
+    function OurWorks() {
+      const [open, setOpen] = useState(false)
+      const accent = C.accent
+      const link = (href, label, icon) => h('a', { href, target: '_blank', rel: 'noopener noreferrer', title: `${label}：${href}`, 'aria-label': label,
+        style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, borderRadius: 6, color: C.sub, textDecoration: 'none' } }, icon)
+      return h('div', { style: { margin: '0 0 16px', border: `1px solid color-mix(in srgb, ${accent} 35%, ${C.border})`, borderRadius: 12, background: `color-mix(in srgb, ${accent} 7%, transparent)`, overflow: 'hidden' } },
+        h('button', { type: 'button', 'aria-expanded': open, onClick: () => setOpen(!open),
+          style: { appearance: 'none', width: '100%', display: 'flex', alignItems: 'center', gap: 8, border: 0, background: 'transparent', color: accent, fontFamily: 'inherit', fontSize: 13.5, fontWeight: 650, padding: '12px 16px', cursor: 'pointer', textAlign: 'left' } },
+          h('span', null, L('✦ 本插件作者的其他作品', '✦ More plugins by the author of dsh-model')),
+          h('span', { style: { fontSize: 11.5, fontWeight: 500, color: C.faint } }, L(`${OUR_WORKS.length} 个`, `${OUR_WORKS.length}`)),
+          h('span', { 'aria-hidden': 'true', style: { marginLeft: 'auto', transition: 'transform .15s', transform: open ? 'rotate(180deg)' : 'none' } }, '▾')),
+        open ? h('div', { style: { padding: '0 16px 12px' } },
+          OUR_WORKS.map((w) => h('div', { key: w.n, style: { padding: '9px 0', borderTop: `1px solid ${C.border}` } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } },
+              h('span', { style: { fontWeight: 650, color: C.text, fontSize: 13 } }, w.n),
+              h('span', { style: { marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', flex: 'none' } },
+                link(`https://github.com/AIcivilization/${w.n}`, 'GitHub', GH_ICON),
+                link(`https://www.npmjs.com/package/${w.n}`, 'npm', NPM_ICON))),
+            h('div', { title: w.d, style: { fontSize: 12, color: C.sub, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, w.d))),
+          h('p', { style: { margin: '8px 0 0', fontSize: 11.5, lineHeight: 1.6, color: C.faint } }, L('这些是 dsh-model 作者自己做的插件，放在这里只是介绍；在 dsh 的插件市场里搜名字就能装。', 'These are other plugins by the author of dsh-model, listed here as an introduction; search their names in the dsh plugin market to install.'))) : null)
     }
 
     /** 更新 / 卸载进行中：守护进程会重启或消失，期间不显示别的 */
@@ -2046,7 +2191,9 @@ window.__ModuleLoader__.load({
         h(ModelsCard, { stats: data.stats }),
         h(FailuresCard, { failures: data.failures }),
         h(RequestsCard, { failures: data.failures }),
+        h(DataCard, { host }),
         h(AboutCard, { onJob: setSelfJob }),
+        h(OurWorks, null),
         login ? h(LoginDialog, { source: login.source, session: login.session, onDone: () => { setLogin(null); void load(true) }, onClose: () => { setLogin(null); void load(false) } }) : null,
         keyDialog ? h(KeyDialog, { source: keyDialog === true ? null : keyDialog, onDone: () => { setKeyDialog(false); void load(true) }, onClose: () => setKeyDialog(false) }) : null)
     }

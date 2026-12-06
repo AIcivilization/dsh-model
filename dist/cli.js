@@ -18,6 +18,8 @@ import { combo } from './commands/combo.js';
 import { free } from './commands/free.js';
 import { checkin, enableInteractive, failures, source, sources, stats } from './commands/sources.js';
 import { createContext } from './context.js';
+import { moveHomeIfNeeded } from './home-move.js';
+import { backup } from './commands/backup.js';
 import { isDshModelError } from './errors.js';
 import { L, initLang } from './i18n.js';
 import { dim, fail, isJsonMode, printJson, setJsonMode } from './util/output.js';
@@ -85,6 +87,8 @@ function help() {
   engine version|upgrade [版本]|rollback 引擎版本管理
   service status|install|start|stop|restart|uninstall
   repair                               按台账修复配置、服务与接线
+  backup export [文件] / backup import <文件>
+                                       导出 / 导入配置（加密备份，密码从 DSH_MODEL_BACKUP_PASSWORD 或提示输入）
   logs [--lines N] [--bridge]          引擎 / bridge 日志
   update [--to 版本]                   更新到 npm 上的最新版（程序、dsh 插件、服务一起）
   uninstall [--yes] [--keep-auth]      干净卸载
@@ -122,6 +126,8 @@ Usage: dsh-model <command> [options]
   engine version|upgrade [ver]|rollback  Engine version management
   service status|install|start|stop|restart|uninstall
   repair                               Repair config, service and wiring from the ledger
+  backup export [file] / backup import <file>
+                                       Export / import settings (encrypted; password from DSH_MODEL_BACKUP_PASSWORD or a prompt)
   logs [--lines N] [--bridge]          Engine / bridge logs
   update [--to ver]                    Update to the latest npm version (program, dsh plugin and services)
   uninstall [--yes] [--keep-auth]      Clean uninstall
@@ -151,7 +157,10 @@ export async function main(argv) {
         return 0;
     }
     try {
-        const ctx = await createContext();
+        let ctx = await createContext();
+        // 数据还在老位置 ~/.dsh-model：setup / repair 时搬到 DSH 的数据目录下（§14.58）
+        if (cmd === 'setup' || cmd === 'repair')
+            ctx = await moveHomeIfNeeded(ctx);
         const port = o.port ? Number(o.port) : undefined;
         if (port !== undefined && !(Number.isInteger(port) && port > 0 && port < 65536))
             throw new Error(L(`端口不合法：${o.port}`, `Invalid port: ${o.port}`));
@@ -210,6 +219,8 @@ export async function main(argv) {
                 return await service(ctx, a1);
             case 'repair':
                 return await repair(ctx);
+            case 'backup':
+                return await backup(ctx, a1, a2);
             case 'logs':
                 return await logs(ctx, o.lines ? Number(o.lines) : undefined, o.bridge ? 'bridge' : 'engine');
             case 'uninstall':
