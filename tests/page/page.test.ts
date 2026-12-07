@@ -257,6 +257,40 @@ describe('settings page', () => {
     await waitText('可用 · 1.2 秒 · 好')
   })
 
+  it('model picker: "Test all" tests every model one by one; paid ones only after a yes (GitHub #7)', async () => {
+    const tested: { model?: string; batch?: boolean }[] = []
+    let synced = 0
+    handler = (c) => {
+      if (c.path.startsWith('/sources/workbuddy/models')) return [200, { custom: false, models: [{ id: 'workbuddy/a', name: 'A', selected: true }, { id: 'workbuddy/b', name: 'B', selected: false }, { id: 'workbuddy/c', name: 'C', selected: false, paid: true }] }]
+      if (c.path === '/models/test') {
+        const b = c.body as { model: string; batch?: boolean }
+        tested.push(b)
+        return [200, b.model === 'workbuddy/b' ? { ok: false, advice: '模型不存在', learned: true } : { ok: true, ms: 800, reply: '好' }]
+      }
+      if (c.path === '/models/test-done') return synced++, [200, {}]
+      return normal()(c)
+    }
+    await render()
+    await waitText('WorkBuddy')
+    await click('选模型')
+    await waitText('全部测一下')
+    // 不同意测收费的：只测不花钱的两个
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await click('全部测一下')
+    await waitText('测了 2 个，1 个可用，1 个没通', 8000)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(tested.map((t) => t.model)).toEqual(['workbuddy/a', 'workbuddy/b'])
+    expect(tested.every((t) => t.batch === true)).toBe(true)
+    expect(synced).toBe(1) // 测出用不了的：测完同步一次
+    // 同意：收费的也测
+    confirm.mockReturnValue(true)
+    tested.length = 0
+    await click('全部测一下')
+    await waitText('测了 3 个', 10000)
+    expect(tested.map((t) => t.model)).toEqual(['workbuddy/a', 'workbuddy/b', 'workbuddy/c'])
+    confirm.mockRestore()
+  }, 30000)
+
   it('first open starts the set-up by itself and shows progress (once per session)', async () => {
     handler = () => [503, { error: { code: 'daemon_not_configured', message: 'not configured' } }]
     setupReplies = [

@@ -2076,8 +2076,11 @@ export class Daemon {
                 const list = await recentFailures(this.ctx.paths.logs);
                 return ok(list.filter((f) => !f.model || !((this.stats.lastSuccessAt(f.model) ?? 0) > Date.parse(f.at))));
             }
+            // batch：页面上「全部测一下」逐个测（GitHub #7）。测的过程中学到用不了的模型先不同步，全部测完再同步一次（/models/test-done）
             if (method === 'POST' && path === '/models/test')
-                return ok(await this.testModel(String(b.model ?? '')));
+                return ok(await this.testModel(String(b.model ?? ''), { sweep: b.batch === true }));
+            if (method === 'POST' && path === '/models/test-done')
+                return ok(await this.resync());
             if (method === 'POST' && path === '/self/update')
                 return ok(await this.startSelfJob('update'));
             if (method === 'POST' && path === '/self/uninstall')

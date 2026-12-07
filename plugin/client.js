@@ -371,14 +371,42 @@ window.__ModuleLoader__.load({
       const [msg, setMsg] = useState('')
       const [saving, setSaving] = useState(false)
       const [tests, setTests] = useState({})
-      const test = async (id) => {
+      const test = async (id, batch) => {
         setTests((t) => ({ ...t, [id]: { running: true } }))
         try {
-          const r = await api('POST', '/models/test', { model: id })
+          const r = await api('POST', '/models/test', { model: id, ...(batch ? { batch: true } : {}) })
           setTests((t) => ({ ...t, [id]: r }))
+          return r
         } catch (e) {
-          setTests((t) => ({ ...t, [id]: { ok: false, advice: e.message } }))
+          const r = { ok: false, advice: e.message }
+          setTests((t) => ({ ...t, [id]: r }))
+          return r
         }
+      }
+      // 「全部测一下」（GitHub #7）：按列表（搜索后）逐个测，一次一个、隔开一点，免得撞上免费档的每分钟限速。
+      // 收费模型测一次也要花一点钱：先问，不同意就只测不花钱的
+      const [all, setAll] = useState(null) // { done, total, ok, stop }
+      const stopRef = useRef(false)
+      useEffect(() => () => { stopRef.current = true }, []) // 收起面板就停
+      const testAll = async (list) => {
+        const paid = list.filter((m) => m.paid)
+        let targets = list
+        if (paid.length && !window.confirm(L(`这里有 ${paid.length} 个收费模型：每个会发一次很短的测试请求，会花一点钱（有赠送额度的先扣赠送额度）。\n\n确定：连收费的一起测\n取消：只测不花钱的 ${list.length - paid.length} 个`, `${paid.length} of these are paid models: each gets one very short test request, which costs a little (gift credit first where the provider does that).\n\nOK: test the paid ones too\nCancel: only the ${list.length - paid.length} that cost nothing`))) targets = list.filter((m) => !m.paid)
+        if (!targets.length) return
+        stopRef.current = false
+        let ok = 0
+        let learned = false
+        setAll({ done: 0, total: targets.length, ok: 0 })
+        for (let i = 0; i < targets.length && !stopRef.current; i++) {
+          if (i) await new Promise((r) => setTimeout(r, 1500))
+          const r = await test(targets[i].id, true)
+          if (r.ok) ok++
+          if (r.learned) learned = true
+          setAll({ done: i + 1, total: targets.length, ok })
+        }
+        setAll((a) => a && { ...a, finished: true, stopped: stopRef.current })
+        // 测出用不了的已经记下：全部测完再同步一次 dsh 的模型列表
+        if (learned) await api('POST', '/models/test-done', {}).catch(() => {})
       }
       useEffect(() => {
         let alive = true
@@ -413,7 +441,11 @@ window.__ModuleLoader__.load({
         data.models.some((m) => m.paid) ? h('div', { style: { fontSize: 12, color: C.warn, marginBottom: 6 } }, L('默认只勾不花钱的模型；标「收费」的要你亲手勾，勾的时候会再确认一次。', 'Only models that cost nothing are checked by default; ones marked "Paid" have to be checked by hand, with a confirmation.')) : null,
         h('div', { style: { ...S.line, marginBottom: 6, flexWrap: 'wrap' } },
           h('span', { style: { ...S.meta, ...S.grow } }, L(`勾选的模型显示在 dsh 的模型列表里（已选 ${sel.size} / ${data.models.length}）。其他软件经统一端点仍可用全部模型。`, `Checked models appear in dsh's model list (${sel.size} / ${data.models.length} selected). Other tools can still use every model through the endpoint.`)),
-          data.models.length > 10 ? h('input', { style: { ...S.input, width: 140 }, placeholder: L('搜索', 'Search'), value: q, onChange: (e) => setQ(e.target.value) }) : null),
+          data.models.length > 10 ? h('input', { style: { ...S.input, width: 140 }, placeholder: L('搜索', 'Search'), value: q, onChange: (e) => setQ(e.target.value) }) : null,
+          all && !all.finished
+            ? h('button', { type: 'button', style: S.btn, onClick: () => { stopRef.current = true } }, L(`停止（${all.done} / ${all.total}）`, `Stop (${all.done} / ${all.total})`))
+            : h('button', { type: 'button', style: S.btn, disabled: !shown.length, title: L('按列表一个一个测（一次一个，隔 1.5 秒）', 'Tests the listed models one by one (one at a time, 1.5 s apart)'), onClick: () => void testAll(shown) }, q ? L(`测搜到的 ${shown.length} 个`, `Test these ${shown.length}`) : L('全部测一下', 'Test all'))),
+        all && all.finished ? h('div', { style: { ...S.meta, marginBottom: 6 } }, L(`${all.stopped ? '已停止：' : ''}测了 ${all.done} 个，${all.ok} 个可用${all.done - all.ok ? `，${all.done - all.ok} 个没通（原因写在每一行后面）` : ''}`, `${all.stopped ? 'Stopped: ' : ''}${all.done} tested, ${all.ok} working${all.done - all.ok ? `, ${all.done - all.ok} failed (reason on each row)` : ''}`)) : null,
         h('div', { style: { maxHeight: 300, overflowY: 'auto' } }, shown.map((m) => h('label', { key: m.id, style: { ...S.line, minHeight: 26, fontSize: 13, cursor: 'pointer' } },
           h('input', { type: 'checkbox', checked: sel.has(m.id), onChange: () => flip(m.id) }),
           h('span', { style: S.grow }, m.name),
