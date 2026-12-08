@@ -450,6 +450,39 @@ describe('settings page', () => {
     expect(container.textContent).toContain('Qoder（国内版）：今天已签过')
   })
 
+  it('check-in card: an expired Trae sign-in gets "Open <app>" and "Check in again" right on the failed row (§14.60)', async () => {
+    window.localStorage.setItem('dsh-model.guideDone', '1')
+    const calls: { path: string; body?: unknown }[] = []
+    const failed = { id: 'trae:1056', label: 'Trae（…1056）', state: 'failed', message: 'Trae 查询签到状态失败（code 1001）', advice: 'Trae 登录过期：这个账号是从本机「TRAE SOLO CN」读到的', relogin: { action: 'app', app: 'TRAE SOLO CN', openable: true }, at: 'x' }
+    const status = { auto: true, date: '2026-12-08', results: [{ id: 'trae', label: 'Trae（…4041）', state: 'signed', credit: 200, at: 'x' }, failed], available: [{ id: 'trae', label: 'Trae（…4041）', ignorable: true }, { id: 'trae:1056', label: 'Trae（…1056）', ignorable: true }], qoder: { configured: true } }
+    const stopped = { ...status, results: status.results.slice(0, 1), available: status.available.slice(0, 1), ignored: [{ key: 'trae:1056', label: 'Trae（…1056）' }] }
+    handler = normal((c) => {
+      if (c.path.startsWith('/checkin')) calls.push({ path: `${c.method} ${c.path}`, body: c.body })
+      if (c.path === '/checkin/ignore') return [200, (c.body as { key?: string }).key ? status : stopped]
+      if (c.path === '/checkin/open-app') return [200, { opened: 'TRAE SOLO CN' }]
+      if (c.path === '/checkin/manual') return [200, []]
+      if (c.path === '/checkin') return [200, status]
+      return [404, {}]
+    })
+    await render()
+    // 详情自动展开，按钮就在失败那一行
+    await waitText('打开 TRAE SOLO CN 重新登录')
+    await click('打开 TRAE SOLO CN 重新登录')
+    await waitText('已打开「TRAE SOLO CN」')
+    expect(calls.find((x) => x.path === 'POST /checkin/open-app')?.body).toEqual({ id: 'trae:1056' })
+    await click('重新签到')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(calls.some((x) => x.path === 'POST /checkin')).toBe(true)
+    // 不再签这个账号：确认后发 id，详情里出现「恢复」
+    window.confirm = () => true
+    await click('不再签这个账号')
+    await waitText('不再签：')
+    expect(calls.find((x) => x.path === 'POST /checkin/ignore')?.body).toEqual({ id: 'trae:1056' })
+    await click('恢复')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(calls.filter((x) => x.path === 'POST /checkin/ignore').at(-1)?.body).toEqual({ key: 'trae:1056' })
+  })
+
   it('check-in notice: shows today once, with failures called out', async () => {
     window.localStorage.clear()
     handler = (c) => (c.path === '/checkin' ? [200, { auto: true, date: '2026-10-14', results: [{ id: 'workbuddy', label: 'WorkBuddy', state: 'signed', credit: 30, at: 'x' }, { id: 'qoder', label: 'Qoder', state: 'failed', message: '令牌过期', at: 'x' }], available: [], qoder: { configured: true } }] : [404, {}])

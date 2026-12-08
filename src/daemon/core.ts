@@ -16,11 +16,12 @@ import { atomicWrite } from '../util/fs.js'
 import { lang } from '../i18n.js'
 import { which } from '../util/exec.js'
 import { spawnDetached } from '../util/detach.js'
+import { canOpenApps, openLocalApp } from '../util/open-app.js'
 import { classify, recentFailures } from './failures.js'
-import { autoDue, beijingNow, checkedInKinds, checkinAdvice, ensureJitter, loadCheckin, runCheckin, setAuto, todayResults, type CheckinId, type CheckinItem, type Checker } from '../checkin/index.js'
+import { autoDue, beijingNow, checkedInKinds, checkinAdvice, ensureJitter, isAuthFailure, loadCheckin, runCheckin, setAuto, setIgnored, todayResults, type CheckinId, type CheckinItem, type CheckinRelogin, type Checker } from '../checkin/index.js'
 import { QODER_REGIONS, exchangePat, qoderCheckin } from '../checkin/qoder.js'
 import { loadProductMetrics, productMetricsSummary, recordBalanceDropAlerts, recordCheckinAttempts, recordDshRequests, recordFreeRequest } from './product-metrics.js'
-import { findTraeCredentials, traeCheckin } from '../checkin/trae.js'
+import { findTraeCredentials, traeAppInstalled, traeCheckin } from '../checkin/trae.js'
 import { DoubaoAuthError, doubaoCheckin, doubaoStatus, normalizeCookie } from '../checkin/doubao.js'
 import { CookieAccessDenied, findDoubaoLogins, readDoubaoCookie } from '../checkin/browser-cookies.js'
 import { exchangeOfficeAceCode, officeAceClaim, officeAceExpiring, pollOfficeAceCode, refreshOfficeAce, startOfficeAceLogin } from '../checkin/officeace.js'
@@ -866,13 +867,13 @@ export class Daemon {
       const uid = (await rt.wbStore.resolve().catch(() => null))?.uid
       if (uid) seen.add(uid)
       const tag = extra.length ? `（${accountTag(st.nickname, uid ?? '')}）` : ''
-      out.push({ id: 'workbuddy', label: `${rt.label}${tag}`, run: async () => rt.wbClient.dailyCheckin(await rt.wbStore.resolve()) })
+      out.push({ id: 'workbuddy', label: `${rt.label}${tag}`, relogin: { action: 'source' }, run: async () => rt.wbClient.dailyCheckin(await rt.wbStore.resolve()) })
     }
     for (const a of extra) {
       if (seen.has(a.uid)) continue
       seen.add(a.uid)
       const { store, client } = workbuddyAccountStore(home, a.file)
-      out.push({ id: `workbuddy:${a.uid}`, label: `WorkBuddy（${accountTag(a.nickname, a.uid)}）`, run: async () => client.dailyCheckin(await store.resolve()) })
+      out.push({ id: `workbuddy:${a.uid}`, label: `WorkBuddy（${accountTag(a.nickname, a.uid)}）`, relogin: { action: 'workbuddy' }, run: async () => client.dailyCheckin(await store.resolve()) })
     }
     const qoders = await loadQoders(this.ctx)
     qoders.forEach((q, i) => {
@@ -880,13 +881,13 @@ export class Daemon {
       const region = q.region === 'cn' ? L('国内版', 'China') : ''
       const tag = q.name || (qoders.length > 1 ? `#${q.id}` : '')
       const label = tag ? `Qoder（${[tag, region].filter(Boolean).join(' · ')}）` : QODER_REGIONS[q.region].label
-      out.push({ id: i === 0 ? 'qoder' : `qoder:${q.id}`, label, run: () => qoderCheckin(q.pat, q.region) })
+      out.push({ id: i === 0 ? 'qoder' : `qoder:${q.id}`, label, relogin: { action: 'qoder' }, run: () => qoderCheckin(q.pat, q.region) })
     })
     // 豆包：用户粘贴的 Cookie，每个账号一个
     const doubaos = await loadDoubaos(this.ctx)
     doubaos.forEach((d, i) => {
       const tag = d.name || (doubaos.length > 1 ? `#${d.id}` : '')
-      out.push({ id: i === 0 ? 'doubao' : `doubao:${d.id}`, label: tag ? L(`豆包（${tag}）`, `Doubao (${tag})`) : L('豆包', 'Doubao'), run: () => doubaoCheckin(d.cookie, d.seed) })
+      out.push({ id: i === 0 ? 'doubao' : `doubao:${d.id}`, label: tag ? L(`豆包（${tag}）`, `Doubao (${tag})`) : L('豆包', 'Doubao'), relogin: { action: 'doubao' }, run: () => doubaoCheckin(d.cookie, d.seed) })
     })
     // OfficeAce（华为云）：浏览器登录过的账号；临时密钥快到期先续期（续期令牌只能用一次，换完马上存）
     const officeaces = await loadOfficeAces(this.ctx)
@@ -895,6 +896,7 @@ export class Daemon {
       out.push({
         id: i === 0 ? 'officeace' : `officeace:${o.id}`,
         label: tag ? `OfficeAce（${tag}）` : 'OfficeAce',
+        relogin: { action: 'officeace' },
         run: async () => {
           let cred = ((await loadOfficeAces(this.ctx)).find((x) => x.id === o.id) ?? o).cred
           if (officeAceExpiring(cred)) {
@@ -906,21 +908,26 @@ export class Daemon {
       })
     })
     // Trae：本机装了并登录过 Trae 才有（读它自己的登录信息，不需要另外设置；VPS 上一般没有）。每个账号签一次
-    const traes = await findTraeCredentials().catch(() => [])
+    // 用户点过「不再签这个账号」的（§14.60）：先去掉再排 id，剩下的第一个照旧叫 trae
+    const ignored = new Set(((await loadCheckin(home)).ignored ?? []).map((x) => x.key))
+    const traes = (await findTraeCredentials().catch(() => [])).filter((t) => !ignored.has(`trae:${t.accountId ?? t.source}`))
     traes.forEach((t, i) => {
       const id = i === 0 ? 'trae' : `trae:${t.accountId ?? t.source}`
       out.push({
         id,
         label: traes.length > 1 ? `Trae（${t.accountId ? `…${t.accountId.slice(-4)}` : t.source}）` : 'Trae',
+        // 登录是从哪读到的，就去哪重新登录：桌面 App 打开它，CLI 运行一次（§14.60）
+        ignoreKey: `trae:${t.accountId ?? t.source}`,
+        relogin: !t.source.startsWith('~') && t.source !== 'Trae CLI' ? { action: 'app', app: t.source } : { action: 'cli', command: 'trae-cli', from: t.source.startsWith('~') ? `${t.source}/trae-jwt-token` : t.source },
         run: async () => traeCheckin((await findTraeCredentials()).find((x) => (x.accountId ?? x.source) === (t.accountId ?? t.source)) ?? t),
       })
     })
     // MiniMax Code、WPS 灵犀、DuMate、AStudio（移植自 dsh-checkin-all，设计 §14.28）：本机 App 登录着就签
-    out.push(...(await extCheckers(log_).catch(() => [])))
+    out.push(...(await extCheckers(log_, ignored).catch(() => [])))
     return out
   }
 
-  async checkinStatus(): Promise<{ auto: boolean; date: string; results: (CheckinItem & { advice?: string })[]; available: { id: CheckinId; label: string }[]; qoder: { configured: boolean; region?: string }; accounts: { workbuddy: { uid: string; label: string }[]; qoder: { id: string; label: string; region: string }[]; doubao: { id: string; label: string }[]; officeace: { id: string; label: string }[] }; missing: { id: string; label: string; action?: 'workbuddy' | 'qoder' | 'doubao' | 'officeace' | 'manual' | 'codearts'; reason?: string; found?: string[] }[]; localRead: 'mac' | 'win' | null }> {
+  async checkinStatus(): Promise<{ auto: boolean; date: string; results: (CheckinItem & { advice?: string; relogin?: CheckinRelogin & { openable?: boolean } })[]; available: { id: CheckinId; label: string; ignorable?: boolean }[]; ignored: { key: string; label: string }[]; qoder: { configured: boolean; region?: string }; accounts: { workbuddy: { uid: string; label: string }[]; qoder: { id: string; label: string; region: string }[]; doubao: { id: string; label: string }[]; officeace: { id: string; label: string }[] }; missing: { id: string; label: string; action?: 'workbuddy' | 'qoder' | 'doubao' | 'officeace' | 'manual' | 'codearts'; reason?: string; found?: string[] }[]; localRead: 'mac' | 'win' | null }> {
     const file = await loadCheckin(this.ctx.paths.home)
     const checkers = await this.checkers()
     const hints = await this.checkinHints()
@@ -931,8 +938,17 @@ export class Daemon {
       auto: file.auto !== false,
       date: beijingNow().date,
       // 删掉的账号今天的结果不再显示
-      results: todayResults(file).filter((r) => ids.has(r.id)).map((r) => (r.state === 'failed' ? { ...r, advice: checkinAdvice(r.id, r.message ?? '') } : r)),
-      available: checkers.map((c) => ({ id: c.id, label: c.label })),
+      // 失败的带上怎么办；登录过期的再带上怎么重新登录（签到卡片据此给按钮，§14.60）
+      results: await Promise.all(todayResults(file).filter((r) => ids.has(r.id)).map(async (r) => {
+        if (r.state !== 'failed') return r
+        const found = checkers.find((c) => c.id === r.id)?.relogin
+        // 「打开 App」按钮：能替用户打开（macOS / Windows）、而且这个 App 还装着才给
+        const relogin = found?.action === 'app' ? { ...found, openable: canOpenApps() && (await traeAppInstalled(found.app)) !== false } : found
+        const auth = relogin && isAuthFailure(r.message ?? '')
+        return { ...r, advice: checkinAdvice(r.id, r.message ?? '', relogin), ...(auth ? { relogin } : {}) }
+      })),
+      available: checkers.map((c) => ({ id: c.id, label: c.label, ...(c.ignoreKey ? { ignorable: true } : {}) })),
+      ignored: file.ignored ?? [],
       qoder: { configured: qoders.length > 0, ...(qoders[0] ? { region: qoders[0].region } : {}) },
       accounts: {
         workbuddy: extra.map((a) => ({ uid: a.uid, label: `WorkBuddy（${accountTag(a.nickname, a.uid)}）` })),
@@ -949,8 +965,9 @@ export class Daemon {
         // 本机豆包电脑版 / 浏览器登录着豆包：说出来，点「添加」就能自动读（只看有没有登录，不解密）
         ...(checkers.some((c) => checkinKind(c.id) === 'doubao') ? [] : [{ id: 'doubao', label: L('豆包', 'Doubao'), action: 'doubao' as const, found: (await findDoubaoLogins().catch(() => [])).map((f) => f.label) }]),
         ...(checkers.some((c) => checkinKind(c.id) === 'officeace') ? [] : [{ id: 'officeace', label: L('OfficeAce（华为云）', 'OfficeAce (Huawei Cloud)'), action: 'officeace' as const }]),
-        ...(checkers.some((c) => checkinKind(c.id) === 'trae') ? [] : [{ id: 'trae', label: 'Trae', reason: L('这台没装 Trae：要在装了 Trae 的电脑上签', 'Trae is not installed here: it is checked in on a computer with Trae') }]),
-        ...extMissing(new Set(checkers.map((c) => checkinKind(c.id)))),
+        // 点过「不再签」的不算「这台还能签」（不然停掉的又被列出来）
+        ...(checkers.some((c) => checkinKind(c.id) === 'trae') || (file.ignored ?? []).some((x) => checkinKind(x.key) === 'trae') ? [] : [{ id: 'trae', label: 'Trae', reason: L('这台没装 Trae：要在装了 Trae 的电脑上签', 'Trae is not installed here: it is checked in on a computer with Trae') }]),
+        ...extMissing(new Set([...checkers.map((c) => checkinKind(c.id)), ...(file.ignored ?? []).map((x) => checkinKind(x.key))])),
       ].map((m) => ({ ...m, ...(hints.get(m.id) ? { hint: hints.get(m.id) } : {}) })),
     }
   }
@@ -1962,6 +1979,24 @@ export class Daemon {
       if (method === 'POST' && path === '/checkin/auto') {
         await setAuto(this.ctx.paths.home, b.on !== false, this.ctx.owner)
         return ok(await this.checkinStatus())
+      }
+      if (method === 'POST' && path === '/checkin/ignore') {
+        // 不再签：页面给签到项 id，key 由守护进程定；恢复：给 key
+        if (typeof b.key === 'string') {
+          await setIgnored(this.ctx.paths.home, { key: b.key, label: '' }, false, this.ctx.owner)
+          return ok(await this.checkinStatus())
+        }
+        const c = (await this.checkers()).find((x) => x.id === String(b.id ?? ''))
+        if (!c?.ignoreKey) return fail(404, 'not_found', L('这个签到项不能这样停掉（在签到账号里删除它）', 'This check-in item cannot be stopped this way (remove it under check-in accounts)'))
+        await setIgnored(this.ctx.paths.home, { key: c.ignoreKey, label: c.label }, true, this.ctx.owner)
+        return ok(await this.checkinStatus())
+      }
+      if (method === 'POST' && path === '/checkin/open-app') {
+        // 只打开这个签到项自己登记的 App（名字来自读凭据的位置），页面只给签到项 id
+        const c = (await this.checkers()).find((x) => x.id === String(b.id ?? ''))
+        if (c?.relogin?.action !== 'app') return fail(404, 'not_found', L('这个签到项没有可以打开的 App', 'This check-in item has no app to open'))
+        await openLocalApp(c.relogin.app)
+        return ok({ opened: c.relogin.app })
       }
       if (method === 'POST' && path === '/checkin/qoder') {
         await this.addQoderPat(String(b.pat ?? '').trim(), b.region === 'intl' ? 'intl' : 'cn', typeof b.name === 'string' ? b.name : undefined)

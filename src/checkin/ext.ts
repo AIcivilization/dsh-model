@@ -83,7 +83,7 @@ export function mapExtResult(r: ExtResult): { state: 'signed' | 'already'; credi
 }
 
 /** 本机登录着、或填了凭据的几家（含自定义签到服务） */
-export async function extCheckers(log: (m: string) => void = () => {}): Promise<Checker[]> {
+export async function extCheckers(log: (m: string) => void = () => {}, ignored: Set<string> = new Set()): Promise<Checker[]> {
   const out: Checker[] = []
   const customs = new Map((await customServices()).map((d) => [d.id, d]))
   for (const p of await providers(log)) {
@@ -92,7 +92,10 @@ export async function extCheckers(log: (m: string) => void = () => {}): Promise<
     if (!kind && !custom) continue
     const acct = await p.account().catch(() => ({ loggedIn: false }))
     if (!acct.loggedIn) continue
-    out.push({ id: p.id, label: kind ? kind.label() : (custom!.name || custom!.short || p.id), run: async () => mapExtResult(await p.run({ trigger: 'auto' })) })
+    if (ignored.has(p.id)) continue
+    // 只能手动填凭据的（TeleAgent、小浣熊）：登录过期就重新填一份（§14.60）
+    const relogin = p.id === 'teleagent' || p.id === 'xiaohuanxiong' ? { relogin: { action: 'manual' as const, kind: p.id } } : {}
+    out.push({ id: p.id, label: kind ? kind.label() : (custom!.name || custom!.short || p.id), ...relogin, ignoreKey: p.id, run: async () => mapExtResult(await p.run({ trigger: 'auto' })) })
   }
   return out
 }

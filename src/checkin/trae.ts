@@ -13,7 +13,7 @@
 //   POST https://api.trae.cn/trae/api/v2/ug/checkin_credits/claim    签到
 
 import { createDecipheriv, createHash, randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -83,9 +83,36 @@ export async function findTraeCredential(home = homedir()): Promise<TraeCredenti
   return (await findTraeCredentials(home))[0] ?? null
 }
 
-/** 本机的每个 Trae 账号各一份登录（同一个账号装了几个 Trae 只算一个），第一个是最该用的 */
-export async function findTraeCredentials(home = homedir()): Promise<TraeCredential[]> {
-  const found = await readTraeCredentials(home)
+/**
+ * 这个 Trae 桌面 App 还装着吗（macOS 看 /Applications 和 ~/Applications；其他系统不知道，返回 undefined）。
+ * 卸载了的 App 会留下数据目录和旧登录，它过期了就再也续不上（§14.60）。
+ */
+export async function traeAppInstalled(app: string, home = homedir(), platform = process.platform): Promise<boolean | undefined> {
+  if (platform !== 'darwin') return undefined
+  for (const dir of ['/Applications', join(home, 'Applications')]) {
+    try {
+      await access(join(dir, `${app}.app`))
+      return true
+    } catch {
+      // 看下一个
+    }
+  }
+  return false
+}
+
+/**
+ * 本机的每个 Trae 账号各一份登录（同一个账号装了几个 Trae 只算一个），第一个是最该用的。
+ * 已经卸载的 Trae 留下的、过期了的登录不算（再也续不上，只会天天签到失败，§14.60）。
+ * installed：测试时换掉；默认只在真实的主目录上检查（测试的临时目录不看本机装了什么）。
+ */
+export async function findTraeCredentials(home = homedir(), opts: { installed?: (app: string) => Promise<boolean | undefined> } = {}): Promise<TraeCredential[]> {
+  const installed = opts.installed ?? (home === homedir() ? (app: string) => traeAppInstalled(app, home) : async () => undefined)
+  const found: TraeCredential[] = []
+  for (const c of await readTraeCredentials(home)) {
+    const desktop = APPS.includes(c.source)
+    if (desktop && (tokenDaysLeft(c.token) ?? 0) < 0 && (await installed(c.source)) === false) continue
+    found.push(c)
+  }
   const groups = new Map<string, TraeCredential[]>()
   for (const c of found) {
     const key = c.accountId ?? `?${c.source}`
@@ -205,7 +232,7 @@ async function post(c: TraeCredential, path: string): Promise<Record<string, unk
 /** 今天签没签、签到送多少 */
 export async function traeStatus(c: TraeCredential): Promise<{ checkedIn: boolean; credits?: number }> {
   const r = await post(c, '/trae/api/v2/ug/checkin_credits/status')
-  if (r.code && r.code !== 0) throw new Error(`Trae 查询签到状态失败（code ${String(r.code)}：${String(r.message ?? '')}）${/1001|authent/i.test(String(r.message ?? r.code)) ? '，令牌可能过期，请重新登录 Trae' : ''}`)
+  if (r.code && r.code !== 0) throw new Error(`Trae 查询签到状态失败（code ${String(r.code)}：${String(r.message ?? '')}）`)
   const d = (typeof r.data === 'object' && r.data !== null ? r.data : r) as Record<string, unknown>
   const credits = (typeof d.credits === 'number' ? d.credits : 0) + (typeof d.extra_credits === 'number' ? d.extra_credits : 0)
   return { checkedIn: d.checked_in === true, ...(credits ? { credits } : {}) }

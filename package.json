@@ -1,6 +1,6 @@
 {
   "name": "dsh-model",
-  "version": "0.39.1",
+  "version": "0.39.2",
   "description": "A free pool that combines eligible official free API quotas behind one key, daily check-in credits claimed for you, one OpenAI-compatible address for model sources, and 44 built-in sources plus custom endpoints. For DeepSeek Harness (dsh) and other OpenAI-compatible tools. 免费池：一把 key 聚合符合条件的官方免费额度 · 每天自动签到领积分 · 一个地址中转模型。",
   "keywords": [
     "siliconflow",
@@ -116,9 +116,9 @@
   "optionalDependencies": {
     "dsh-model-engine-darwin-arm64": "8.0.13",
     "dsh-model-engine-darwin-x64": "8.0.13",
-    "dsh-model-engine-linux-x64": "8.0.13",
     "dsh-model-engine-linux-arm64": "8.0.13",
-    "dsh-model-engine-win32-x64": "8.0.13",
-    "dsh-model-engine-win32-arm64": "8.0.13"
+    "dsh-model-engine-linux-x64": "8.0.13",
+    "dsh-model-engine-win32-arm64": "8.0.13",
+    "dsh-model-engine-win32-x64": "8.0.13"
   }
 }

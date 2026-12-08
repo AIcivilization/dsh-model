@@ -134,4 +134,28 @@ describe('Trae check-in', () => {
       if (saved.appdata) process.env.APPDATA = saved.appdata
     }
   })
+
+  it('drops an expired login left behind by an uninstalled Trae; keeps it while the app is installed (§14.60)', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'dsh-model-trae-'))
+    const root = process.platform === 'darwin' ? join(home, 'Library', 'Application Support') : process.platform === 'win32' ? join(home, 'AppData', 'Roaming') : join(home, '.config')
+    const now = Math.floor(Date.now() / 1000)
+    const jwt = (exp: number, id: string) => `x.${Buffer.from(JSON.stringify({ exp, data: { id } })).toString('base64url')}.y`
+    for (const [app, exp, user] of [['TRAE SOLO CN', now - 7 * 86400, 'u1'], ['Trae CN', now + 8 * 86400, 'u2']] as const) {
+      const dir = join(root, app, 'User', 'globalStorage')
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'storage.json'), JSON.stringify({ 'iCubeAuthInfo://icube.cloudide': envelope(JSON.stringify({ token: jwt(exp, user), userId: user })), 'iCubeAuthInfo://icube-dc:9': 'x' }))
+    }
+    const saved = { xdg: process.env.XDG_CONFIG_HOME, appdata: process.env.APPDATA }
+    delete process.env.XDG_CONFIG_HOME
+    delete process.env.APPDATA
+    try {
+      const gone = await findTraeCredentials(home, { installed: async (app) => app === 'Trae CN' })
+      expect(gone.map((c) => c.source)).toEqual(['Trae CN'])
+      const both = await findTraeCredentials(home, { installed: async () => true })
+      expect(both.map((c) => c.source).sort()).toEqual(['TRAE SOLO CN', 'Trae CN'])
+    } finally {
+      if (saved.xdg) process.env.XDG_CONFIG_HOME = saved.xdg
+      if (saved.appdata) process.env.APPDATA = saved.appdata
+    }
+  })
 })

@@ -1927,6 +1927,7 @@ window.__ModuleLoader__.load({
       const [doubao, setDoubao] = useState(false)
       const [transfer, setTransfer] = useState('')
       const [err, setErr] = useState('')
+      const [note, setNote] = useState('')
       const refresh = useCallback(() => api('GET', '/checkin').then(setSt, () => {}), [])
       const addWorkbuddy = async () => {
         setErr('')
@@ -1950,6 +1951,10 @@ window.__ModuleLoader__.load({
       }
       useEffect(() => { void refresh(); const t = setInterval(refresh, 5 * 60 * 1000); return () => clearInterval(t) }, [refresh])
       useEffect(() => { if (open) void loadManual() }, [open, loadManual])
+      // 有账号登录过期：详情自动展开一次，重新登录的按钮就在失败项旁边（§14.60）
+      const needsLogin = Boolean(st && st.results.some((r) => r.state === 'failed' && r.relogin))
+      const [autoOpened, setAutoOpened] = useState(false)
+      useEffect(() => { if (needsLogin && !autoOpened) { setAutoOpened(true); setOpen(true) } }, [needsLogin, autoOpened])
       if (!st) return null
       const byId = new Map(st.results.map((r) => [r.id, r]))
       const done = st.available.filter((a) => { const r = byId.get(a.id); return r && (r.state === 'signed' || r.state === 'already' || r.state === 'none') })
@@ -1959,10 +1964,39 @@ window.__ModuleLoader__.load({
       const run = async () => {
         setBusy(true)
         setErr('')
+        setNote('')
         try { setSt(await api('POST', '/checkin')); setOpen(true) } catch (e) { setErr(e.message) } finally { setBusy(false) }
       }
       const toggleAuto = async (on) => {
         try { setSt(await api('POST', '/checkin/auto', { on })) } catch (e) { setErr(e.message) }
+      }
+      const ignorable = new Set(st.available.filter((a) => a.ignorable).map((a) => a.id))
+      const ignore = async (r) => {
+        if (!window.confirm(L(`不再给「${r.label}」签到？以后在详情里可以恢复`, `Stop checking in "${r.label}"? You can restore it under Details`))) return
+        setErr('')
+        try { setSt(await api('POST', '/checkin/ignore', { id: r.id })) } catch (e) { setErr(e.message) }
+      }
+      const unignore = async (x) => {
+        setErr('')
+        try { setSt(await api('POST', '/checkin/ignore', { key: x.key })) } catch (e) { setErr(e.message) }
+      }
+      // 失败项旁边的「重新登录」：按后台给的 relogin 打开对应的登录方式（§14.60）
+      const openApp = async (r) => {
+        setErr('')
+        try { const o = await api('POST', '/checkin/open-app', { id: r.id }); setNote(L(`已打开「${o.opened}」：在里面重新登录，登好了点「重新签到」`, `Opened "${o.opened}": sign in there, then click "Check in again"`)) } catch (e) { setErr(e.message) }
+      }
+      const reloginButton = (r) => {
+        const x = r.relogin
+        if (!x) return null
+        const small = { ...S.btn, padding: '1px 8px', fontSize: 11 }
+        if (x.action === 'app') return x.openable ? h('button', { type: 'button', style: small, onClick: () => void openApp(r) }, L(`打开 ${x.app} 重新登录`, `Open ${x.app} to sign in`)) : null
+        if (x.action === 'cli') return h('code', { style: { ...S.mono, fontSize: 11 } }, x.command)
+        if (x.action === 'workbuddy') return h('button', { type: 'button', style: small, onClick: () => void addWorkbuddy() }, L('重新登录', 'Sign in again'))
+        if (x.action === 'officeace') return h('button', { type: 'button', style: small, onClick: () => void addOfficeAce() }, L('重新登录', 'Sign in again'))
+        if (x.action === 'doubao') return h('button', { type: 'button', style: small, onClick: () => setDoubao(true) }, L('重新读取豆包登录', 'Read the Doubao sign-in again'))
+        if (x.action === 'qoder') return h('button', { type: 'button', style: small, onClick: () => setQoder(true) }, L('换一个新令牌', 'Add a new token'))
+        if (x.action === 'manual') return h('button', { type: 'button', style: small, onClick: () => setManual(x.kind) }, L('重新填凭据', 'Paste new credentials'))
+        return null
       }
       if (!st.available.length && st.qoder.configured === false) {
         // 没有能签到的：只留一个很小的入口
@@ -2002,7 +2036,19 @@ window.__ModuleLoader__.load({
               m.action ? h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px', fontSize: 11 }, onClick: () => { if (m.action === 'workbuddy') void addWorkbuddy(); else if (m.action === 'officeace') void addOfficeAce(); else if (m.action === 'codearts') void addCodeArts(); else if (m.action === 'manual') setManual(m.id); else if (m.action === 'qoder') setQoder(true); else setDoubao(true) } }, L('+ 添加', '+ Add')) : h('span', { style: { color: C.faint } }, `（${m.reason}）`)))) : null,
           open ? h('div', { style: { marginTop: 8 } },
             st.results.map((r) => h('div', { key: r.id, style: { fontSize: 12, lineHeight: 1.8, color: r.state === 'failed' ? C.err : r.state === 'waiting' || r.state === 'none' ? C.sub : C.text } },
-              `${r.label}：${CHECKIN_TEXT(r)}`, r.advice ? h('span', { style: { color: C.sub, marginLeft: 6 } }, r.advice) : null)),
+              `${r.label}：${CHECKIN_TEXT(r)}`,
+              r.advice ? h('div', { style: { color: C.sub, paddingLeft: 12 } }, r.advice) : null,
+              // 登录过期：就在这一行重新登录，登好了点「重新签到」（§14.60）
+              r.state === 'failed' ? h('div', { style: { ...S.line, flexWrap: 'wrap', gap: 6, paddingLeft: 12, margin: '2px 0 4px' } },
+                reloginButton(r),
+                h('button', { type: 'button', style: { ...S.btn, padding: '1px 8px', fontSize: 11 }, disabled: busy, onClick: () => void run() }, busy ? L('签到中…', 'Checking in…') : L('重新签到', 'Check in again')),
+                // 本机读到、又不用了的账号（比如旧的 Trae 账号）：不再签，免得天天失败（§14.60）
+                ignorable.has(r.id) ? h('button', { type: 'button', style: { ...S.btn, padding: '1px 8px', fontSize: 11 }, onClick: () => void ignore(r) }, L('不再签这个账号', 'Stop checking in this account')) : null) : null)),
+            (st.ignored || []).length ? h('div', { style: { ...S.line, flexWrap: 'wrap', gap: 6, fontSize: 12, color: C.sub, marginTop: 4 } },
+              h('span', null, L('不再签：', 'Stopped:')),
+              st.ignored.map((x) => h('span', { key: x.key, style: { display: 'inline-flex', alignItems: 'center', gap: 4 } }, x.label || x.key,
+                h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px', fontSize: 11 }, onClick: () => void unignore(x) }, L('恢复', 'Restore'))))) : null,
+            note ? h('div', { style: { fontSize: 12, color: C.accent, marginTop: 4 } }, note) : null,
             // 多账号：多加的 WorkBuddy 签到账号、每个 Qoder 令牌，都能删；再加一个
             h('div', { style: { marginTop: 8, borderTop: `1px solid ${C.border}`, paddingTop: 8 } },
               h('div', { style: { ...S.meta, marginBottom: 4 } }, L('签到账号（同一家可以加几个账号）', 'Check-in accounts (several per product are fine)')),
@@ -2048,6 +2094,7 @@ window.__ModuleLoader__.load({
       // 这次打开要弹的那一天（弹出后就固定，不跟着后面的结果变）
       const [showing, setShowing] = useState('')
       const [closed, setClosed] = useState(false)
+      const [tip, setTip] = useState('')
       useEffect(() => {
         let stop = false
         const tick = () => api('GET', '/checkin').then((r) => { if (!stop) setSt(r) }, () => {})
@@ -2071,7 +2118,10 @@ window.__ModuleLoader__.load({
       const hide = () => setClosed(true)
       return h('div', { role: 'status', style: { position: 'fixed', right: 16, bottom: 120, zIndex: 900, maxWidth: 360, background: C.base, color: C.text, border: `1px solid ${failed.length ? C.err : C.ok}`, borderRadius: 10, padding: '10px 12px', boxShadow: 'var(--dsw-elevation-soft, 0 8px 30px rgba(0,0,0,.2))', fontSize: 13 } },
         h('div', { style: { fontWeight: 600, marginBottom: 4, color: failed.length ? C.err : C.ok } }, failed.length ? L('dsh-model：有签到没成功', 'dsh-model: a check-in failed') : L('dsh-model：今日签到完成', 'dsh-model: checked in for today')),
-        shown.map((r) => h('div', { key: r.id, style: { lineHeight: 1.6 } }, `${r.label}：${CHECKIN_TEXT(r)}`)),
+        shown.map((r) => h('div', { key: r.id, style: { lineHeight: 1.6 } }, `${r.label}：${CHECKIN_TEXT(r)}`,
+          r.advice ? h('div', { style: { color: C.sub, fontSize: 12 } }, r.advice) : null,
+          r.relogin && r.relogin.action === 'app' && r.relogin.openable ? h('button', { type: 'button', style: { ...S.btn, padding: '1px 8px', fontSize: 11, marginTop: 2 }, onClick: () => { api('POST', '/checkin/open-app', { id: r.id }).then(() => setTip(L(`已打开「${r.relogin.app}」：登好了到「设置 → dsh-model → 每日签到」点「重新签到」，不点也会一小时后自动再试`, `Opened "${r.relogin.app}": after signing in, click "Check in again" under Settings → dsh-model → Daily check-in, or it retries within the hour`)), (e) => setTip(e.message)) } }, L(`打开 ${r.relogin.app} 重新登录`, `Open ${r.relogin.app} to sign in`)) : null)),
+        failed.some((r) => r.relogin) ? h('div', { style: { ...S.meta, marginTop: 4 } }, tip || L('重新登录的入口在「设置 → dsh-model → 每日签到 → 详情」里，每个失败项旁边都有', 'Sign-in buttons are next to each failed item under Settings → dsh-model → Daily check-in → Details')) : null,
         h('div', { style: { ...S.line, marginTop: 6, justifyContent: 'flex-end' } }, h('button', { type: 'button', style: S.btn, onClick: hide }, L('知道了', 'Got it'))))
     }
 

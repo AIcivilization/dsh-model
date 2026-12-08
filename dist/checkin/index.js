@@ -31,10 +31,20 @@ export async function loadCheckin(home) {
 export function todayResults(file, now = new Date()) {
     return file.date === beijingNow(now).date ? file.results : [];
 }
-/** 失败原因 → 该怎么办 */
-export function checkinAdvice(itemId, message) {
+/** 这条失败是不是登录过期 / 失效 */
+export const isAuthFailure = (message) => /无效|失效|过期|401|403|unauthor|expired|not able to authenticate|code 1001/i.test(message);
+/** 失败原因 → 该怎么办（relogin：这个账号怎么重新登录，Trae 据此说出是哪个 App） */
+export function checkinAdvice(itemId, message, relogin) {
     const id = itemId.split(':')[0];
-    if (/无效|失效|过期|401|403|unauthor|expired|not able to authenticate/i.test(message)) {
+    if (isAuthFailure(message)) {
+        if (id === 'trae' && relogin?.action === 'app') {
+            const open = relogin.openable === false ? L(`打开「${relogin.app}」`, `Open "${relogin.app}"`) : L(`点「打开 ${relogin.app} 重新登录」`, `Click "Open ${relogin.app} to sign in"`);
+            return L(`Trae 登录过期：这个账号是从本机「${relogin.app}」读到的。${open}，在里面重新登录（换成你现在用的账号也行，旧的就不再签了），再点「重新签到」`, `Trae sign-in expired: this account was read from "${relogin.app}" on this computer. ${open}, sign in there again (or with the account you use now; the old one then drops out), then click "Check in again"`);
+        }
+        if (id === 'trae' && relogin?.action === 'cli') {
+            const from = relogin.from ?? 'Trae CLI';
+            return L(`Trae 登录过期：这个账号是从本机 ${from} 读到的。在终端运行一次 ${relogin.command}，按提示重新登录（换成你现在用的账号也行，旧的就不再签了），再点「重新签到」`, `Trae sign-in expired: this account was read from ${from} on this computer. Run ${relogin.command} once in a terminal and sign in when asked (or with the account you use now; the old one then drops out), then click "Check in again"`);
+        }
         if (id === 'doubao')
             return L('豆包登录过期：在豆包电脑版或浏览器里重新登录，再点签到卡片里的「+ 添加豆包 → 从本机自动读取」（会换成新的登录）', 'Doubao sign-in expired: sign in again in the Doubao app or a browser, then use "+ Add Doubao → Read from this computer" in the check-in card (it replaces the old sign-in)');
         if (id === 'trae')
@@ -124,6 +134,12 @@ export async function ensureJitter(home, owner) {
 export async function setAuto(home, on, owner) {
     const file = await loadCheckin(home);
     await writeJson(checkinPath(home), { ...file, auto: on }, { owner });
+}
+/** 不再签 / 恢复一个本机读到的账号（§14.60） */
+export async function setIgnored(home, entry, ignore, owner) {
+    const file = await loadCheckin(home);
+    const rest = (file.ignored ?? []).filter((x) => x.key !== entry.key);
+    await writeJson(checkinPath(home), { ...file, ignored: ignore ? [...rest, entry] : rest }, { owner });
 }
 /** 今天已经签上（成功或已签过）的家：qoder:2 → qoder。免费池用它判断「要签到才有」的额度（§14.38） */
 export async function checkedInKinds(home, now = new Date()) {

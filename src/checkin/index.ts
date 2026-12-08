@@ -31,14 +31,33 @@ export interface CheckinFile {
   /** results 属于哪一天（北京时间 YYYY-MM-DD） */
   date?: string
   results: CheckinItem[]
+  /**
+   * 不再签的账号（§14.60）：本机自动读到、卡片里没有「删除」的那些（Trae 账号、本机 App 的登录）。
+   * key 不随排序变：Trae 是 trae:<账号 id 或来源>，本机 App 是它的 id。label 留着给「恢复」那一行显示。
+   */
+  ignored?: { key: string; label: string }[]
   /** 当天自动签到的随机延后分钟数（避开整点、免得所有人同一刻请求） */
   jitter?: { date: string; minutes: number }
 }
+
+/**
+ * 登录过期时怎么重新登录（签到卡片里失败项旁边的按钮，设计 §14.60）：
+ * app：打开本机的这个 App 重新登录（Trae 桌面版等，凭据从 App 里读）；cli：在终端运行这条命令；
+ * 其余的是签到卡片里已有的添加对话框（重新添加会换成新的登录）。
+ */
+export type CheckinRelogin =
+  | { action: 'app'; app: string; openable?: boolean }
+  | { action: 'cli'; command: string; from?: string }
+  | { action: 'workbuddy' | 'officeace' | 'doubao' | 'qoder' | 'source' }
+  | { action: 'manual'; kind: string }
 
 /** 一家能签到的产品 */
 export interface Checker {
   id: CheckinId
   label: string
+  relogin?: CheckinRelogin
+  /** 能「不再签这个账号」时的 key（见 CheckinFile.ignored）；有自己的「删除」的账号没有 */
+  ignoreKey?: string
   run(): Promise<{ state: 'signed' | 'already' | 'none'; credit?: number; message?: string }>
 }
 
@@ -74,10 +93,21 @@ export function todayResults(file: CheckinFile, now = new Date()): CheckinItem[]
   return file.date === beijingNow(now).date ? file.results : []
 }
 
-/** 失败原因 → 该怎么办 */
-export function checkinAdvice(itemId: CheckinId, message: string): string {
+/** 这条失败是不是登录过期 / 失效 */
+export const isAuthFailure = (message: string): boolean => /无效|失效|过期|401|403|unauthor|expired|not able to authenticate|code 1001/i.test(message)
+
+/** 失败原因 → 该怎么办（relogin：这个账号怎么重新登录，Trae 据此说出是哪个 App） */
+export function checkinAdvice(itemId: CheckinId, message: string, relogin?: CheckinRelogin): string {
   const id = itemId.split(':')[0]
-  if (/无效|失效|过期|401|403|unauthor|expired|not able to authenticate/i.test(message)) {
+  if (isAuthFailure(message)) {
+    if (id === 'trae' && relogin?.action === 'app') {
+      const open = relogin.openable === false ? L(`打开「${relogin.app}」`, `Open "${relogin.app}"`) : L(`点「打开 ${relogin.app} 重新登录」`, `Click "Open ${relogin.app} to sign in"`)
+      return L(`Trae 登录过期：这个账号是从本机「${relogin.app}」读到的。${open}，在里面重新登录（换成你现在用的账号也行，旧的就不再签了），再点「重新签到」`, `Trae sign-in expired: this account was read from "${relogin.app}" on this computer. ${open}, sign in there again (or with the account you use now; the old one then drops out), then click "Check in again"`)
+    }
+    if (id === 'trae' && relogin?.action === 'cli') {
+      const from = relogin.from ?? 'Trae CLI'
+      return L(`Trae 登录过期：这个账号是从本机 ${from} 读到的。在终端运行一次 ${relogin.command}，按提示重新登录（换成你现在用的账号也行，旧的就不再签了），再点「重新签到」`, `Trae sign-in expired: this account was read from ${from} on this computer. Run ${relogin.command} once in a terminal and sign in when asked (or with the account you use now; the old one then drops out), then click "Check in again"`)
+    }
     if (id === 'doubao') return L('豆包登录过期：在豆包电脑版或浏览器里重新登录，再点签到卡片里的「+ 添加豆包 → 从本机自动读取」（会换成新的登录）', 'Doubao sign-in expired: sign in again in the Doubao app or a browser, then use "+ Add Doubao → Read from this computer" in the check-in card (it replaces the old sign-in)')
     if (id === 'trae') return L('Trae 登录过期：打开 Trae 重新登录一次；用的是 Trae CLI 的话，运行一次 trae-cli（它会自己续期）', 'Trae sign-in expired: open Trae and sign in again; with the Trae CLI, run trae-cli once (it renews the sign-in itself)')
     if (id === 'officeace') return L('OfficeAce（华为云）登录过期：在签到卡片里删掉它，再添加一次重新登录', 'The OfficeAce (Huawei Cloud) sign-in expired: remove it in the check-in card and add it again')
@@ -156,6 +186,13 @@ export async function ensureJitter(home: string, owner?: Owner): Promise<Checkin
 export async function setAuto(home: string, on: boolean, owner?: Owner): Promise<void> {
   const file = await loadCheckin(home)
   await writeJson(checkinPath(home), { ...file, auto: on }, { owner })
+}
+
+/** 不再签 / 恢复一个本机读到的账号（§14.60） */
+export async function setIgnored(home: string, entry: { key: string; label: string }, ignore: boolean, owner?: Owner): Promise<void> {
+  const file = await loadCheckin(home)
+  const rest = (file.ignored ?? []).filter((x) => x.key !== entry.key)
+  await writeJson(checkinPath(home), { ...file, ignored: ignore ? [...rest, entry] : rest }, { owner })
 }
 
 /** 今天已经签上（成功或已签过）的家：qoder:2 → qoder。免费池用它判断「要签到才有」的额度（§14.38） */
