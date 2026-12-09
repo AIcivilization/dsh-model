@@ -473,8 +473,8 @@ describe('settings page', () => {
     await click('重新签到')
     await new Promise((r) => setTimeout(r, 50))
     expect(calls.some((x) => x.path === 'POST /checkin')).toBe(true)
-    // 不再签这个账号：确认后发 id，详情里出现「恢复」
-    window.confirm = () => true
+    // 不再签这个账号：不弹确认框（dsh 里 confirm 可能直接当成取消），点了就发 id，详情里出现「恢复」
+    window.confirm = () => false
     const row = [...container.querySelectorAll('div')].find((d) => d.textContent?.startsWith('Trae（…1056）：失败') && d.querySelector('button'))!
     await act(async () => [...row.querySelectorAll('button')].find((b) => b.textContent === '不再签')!.click())
     await waitText('不再签：')
@@ -499,7 +499,7 @@ describe('settings page', () => {
     await click('详情')
     await waitText('豆包：今天没有签到活动')
     expect(container.textContent).toContain('Qoder：今天还没签')
-    window.confirm = () => true
+    window.confirm = () => false
     const stops = [...container.querySelectorAll('button')].filter((b) => b.textContent === '不再签')
     expect(stops.length).toBe(2)
     await act(async () => stops[0]!.click())

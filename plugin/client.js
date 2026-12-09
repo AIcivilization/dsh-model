@@ -1971,14 +1971,17 @@ window.__ModuleLoader__.load({
         try { setSt(await api('POST', '/checkin/auto', { on })) } catch (e) { setErr(e.message) }
       }
       const ignorable = new Set(st.available.filter((a) => a.ignorable).map((a) => a.id))
+      // 不弹确认框：能随时恢复；而且 dsh 里 window.confirm 可能不弹、直接当成「取消」，点了没反应（§14.62）
       const ignore = async (r) => {
-        if (!window.confirm(L(`不再给「${r.label}」签到？账号和登录都留着，以后在详情里点「恢复」就能接着签`, `Stop checking in "${r.label}"? The account and sign-in are kept; click "Restore" under Details to resume`))) return
         setErr('')
-        try { setSt(await api('POST', '/checkin/ignore', { id: r.id })) } catch (e) { setErr(e.message) }
+        try {
+          setSt(await api('POST', '/checkin/ignore', { id: r.id }))
+          setNote(L(`已不再签「${r.label}」。账号和登录都留着，点下面「不再签」那一行的「恢复」就能接着签`, `Stopped "${r.label}". The account and sign-in are kept; click "Restore" in the "Stopped" line below to resume`))
+        } catch (e) { setErr(e.message) }
       }
       const unignore = async (x) => {
         setErr('')
-        try { setSt(await api('POST', '/checkin/ignore', { key: x.key })) } catch (e) { setErr(e.message) }
+        try { setSt(await api('POST', '/checkin/ignore', { key: x.key })); setNote(L(`已恢复「${x.label || x.key}」，下次签到会签它`, `Restored "${x.label || x.key}"; it is checked in next time`)) } catch (e) { setErr(e.message) }
       }
       // 失败项旁边的「重新登录」：按后台给的 relogin 打开对应的登录方式（§14.60）
       const openApp = async (r) => {
