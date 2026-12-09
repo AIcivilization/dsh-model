@@ -54,7 +54,7 @@ English · [中文](README.md)
 
 - **Automatic by default**: done at a random 5–55 minutes after midnight Beijing time; failures retry an hour later; if the computer was off, it catches up within a minute of starting.
 - **You can see it**: one line at the top of the settings page, "Checked in today: …", with a one-click "Check in all" for anything missed, plus a one-time notice in the corner of dsh.
-- **Expired sign-ins are fixed in place**: a failed item has "Open Trae to sign in" (or the matching sign-in / paste-credentials button) and "Check in again" right next to it; for Trae it says which Trae app on this computer holds the expired sign-in. An old account you no longer use can be stopped with "Stop checking in this account" (restorable under Details).
+- **Expired sign-ins are fixed in place**: a failed item has "Open Trae to sign in" (or the matching sign-in / paste-credentials button) and "Check in again" right next to it; for Trae it says which Trae app on this computer holds the expired sign-in. Any item can be stopped with "Stop" (no check-in offered, an old account, anything), and restored under Details.
 - **What else this machine can do**: the card lists the supported products not set up here yet, each with "+ Add".
 - **Move it to an always-on VPS**: "Copy check-in accounts to another machine" gives an encrypted text and a code to import on the VPS page (Qoder and Doubao; sign in to WorkBuddy and OfficeAce on the VPS itself, and Trae stays on the computer that has Trae).
 - **Several accounts**: each product can have more than one. In the check-in card's Details: "+ Add a WorkBuddy account" (approve through a link) and "+ Add another Qoder account"; several Trae installs are checked in once per account automatically.

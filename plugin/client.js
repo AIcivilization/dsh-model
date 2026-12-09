@@ -1972,7 +1972,7 @@ window.__ModuleLoader__.load({
       }
       const ignorable = new Set(st.available.filter((a) => a.ignorable).map((a) => a.id))
       const ignore = async (r) => {
-        if (!window.confirm(L(`不再给「${r.label}」签到？以后在详情里可以恢复`, `Stop checking in "${r.label}"? You can restore it under Details`))) return
+        if (!window.confirm(L(`不再给「${r.label}」签到？账号和登录都留着，以后在详情里点「恢复」就能接着签`, `Stop checking in "${r.label}"? The account and sign-in are kept; click "Restore" under Details to resume`))) return
         setErr('')
         try { setSt(await api('POST', '/checkin/ignore', { id: r.id })) } catch (e) { setErr(e.message) }
       }
@@ -2007,6 +2007,9 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', style: { ...S.btn, marginLeft: 6 }, onClick: () => setTransfer('import') }, L('从另一台机器导入', 'Import from another machine')),
             h('button', { type: 'button', style: { ...S.btn, marginLeft: 6 }, onClick: () => setManual('_') }, L('手动填签到凭据', 'Paste check-in credentials')),
             h('button', { type: 'button', style: { ...S.btn, marginLeft: 6 }, onClick: () => setCustomOpen(true) }, L('自定义签到服务', 'Custom check-in service'))),
+          // 全停掉了也要能恢复
+          (st.ignored || []).length ? h('div', { style: { ...S.meta, marginTop: 4 } }, L('不再签：', 'Stopped: '),
+            st.ignored.map((x) => h('span', { key: x.key, style: { marginRight: 8 } }, x.label || x.key, h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px', fontSize: 11, marginLeft: 4 }, onClick: () => void unignore(x) }, L('恢复', 'Restore'))))) : null,
           manual ? h(ManualDialog, { kind: manual === '_' ? '' : manual, onDone: (next) => { setManual(''); if (next) setSt(next); setOpen(true) }, onClose: () => setManual('') }) : null,
           customOpen ? h(CustomDialog, { onDone: (id) => { setCustomOpen(false); setManual(id) }, onClose: () => setCustomOpen(false) }) : null,
           transfer ? h(TransferDialog, { mode: transfer, onDone: (r) => { setTransfer(''); setSt(r); setOpen(true) }, onClose: () => setTransfer('') }) : null,
@@ -2035,15 +2038,16 @@ window.__ModuleLoader__.load({
               m.hint ? h('span', { style: { color: C.accent } }, `（${m.hint}）`) : null,
               m.action ? h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px', fontSize: 11 }, onClick: () => { if (m.action === 'workbuddy') void addWorkbuddy(); else if (m.action === 'officeace') void addOfficeAce(); else if (m.action === 'codearts') void addCodeArts(); else if (m.action === 'manual') setManual(m.id); else if (m.action === 'qoder') setQoder(true); else setDoubao(true) } }, L('+ 添加', '+ Add')) : h('span', { style: { color: C.faint } }, `（${m.reason}）`)))) : null,
           open ? h('div', { style: { marginTop: 8 } },
-            st.results.map((r) => h('div', { key: r.id, style: { fontSize: 12, lineHeight: 1.8, color: r.state === 'failed' ? C.err : r.state === 'waiting' || r.state === 'none' ? C.sub : C.text } },
-              `${r.label}：${CHECKIN_TEXT(r)}`,
+            // 每个签到项一行（今天还没签的也列出来）；每一行都能「不再签」，不管成功、失败还是没有活动（§14.61）
+            st.available.map((a) => byId.get(a.id) || { id: a.id, label: a.label, state: 'pending' }).map((r) => h('div', { key: r.id, style: { fontSize: 12, lineHeight: 1.8, color: r.state === 'failed' ? C.err : r.state === 'waiting' || r.state === 'none' || r.state === 'pending' ? C.sub : C.text } },
+              h('div', { style: { ...S.line, gap: 6 } },
+                h('span', { style: S.grow }, `${r.label}：${r.state === 'pending' ? L('今天还没签', 'not yet today') : CHECKIN_TEXT(r)}`),
+                ignorable.has(r.id) ? h('button', { type: 'button', style: { ...S.btn, padding: '1px 8px', fontSize: 11 }, onClick: () => void ignore(r) }, L('不再签', 'Stop')) : null),
               r.advice ? h('div', { style: { color: C.sub, paddingLeft: 12 } }, r.advice) : null,
               // 登录过期：就在这一行重新登录，登好了点「重新签到」（§14.60）
               r.state === 'failed' ? h('div', { style: { ...S.line, flexWrap: 'wrap', gap: 6, paddingLeft: 12, margin: '2px 0 4px' } },
                 reloginButton(r),
-                h('button', { type: 'button', style: { ...S.btn, padding: '1px 8px', fontSize: 11 }, disabled: busy, onClick: () => void run() }, busy ? L('签到中…', 'Checking in…') : L('重新签到', 'Check in again')),
-                // 本机读到、又不用了的账号（比如旧的 Trae 账号）：不再签，免得天天失败（§14.60）
-                ignorable.has(r.id) ? h('button', { type: 'button', style: { ...S.btn, padding: '1px 8px', fontSize: 11 }, onClick: () => void ignore(r) }, L('不再签这个账号', 'Stop checking in this account')) : null) : null)),
+                h('button', { type: 'button', style: { ...S.btn, padding: '1px 8px', fontSize: 11 }, disabled: busy, onClick: () => void run() }, busy ? L('签到中…', 'Checking in…') : L('重新签到', 'Check in again'))) : null)),
             (st.ignored || []).length ? h('div', { style: { ...S.line, flexWrap: 'wrap', gap: 6, fontSize: 12, color: C.sub, marginTop: 4 } },
               h('span', null, L('不再签：', 'Stopped:')),
               st.ignored.map((x) => h('span', { key: x.key, style: { display: 'inline-flex', alignItems: 'center', gap: 4 } }, x.label || x.key,

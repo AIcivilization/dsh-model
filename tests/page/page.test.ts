@@ -475,12 +475,38 @@ describe('settings page', () => {
     expect(calls.some((x) => x.path === 'POST /checkin')).toBe(true)
     // 不再签这个账号：确认后发 id，详情里出现「恢复」
     window.confirm = () => true
-    await click('不再签这个账号')
+    const row = [...container.querySelectorAll('div')].find((d) => d.textContent?.startsWith('Trae（…1056）：失败') && d.querySelector('button'))!
+    await act(async () => [...row.querySelectorAll('button')].find((b) => b.textContent === '不再签')!.click())
     await waitText('不再签：')
     expect(calls.find((x) => x.path === 'POST /checkin/ignore')?.body).toEqual({ id: 'trae:1056' })
     await click('恢复')
     await new Promise((r) => setTimeout(r, 50))
     expect(calls.filter((x) => x.path === 'POST /checkin/ignore').at(-1)?.body).toEqual({ key: 'trae:1056' })
+  })
+
+  it('check-in card: every item can be stopped, including "no check-in today" and not-yet ones (§14.61)', async () => {
+    window.localStorage.setItem('dsh-model.guideDone', '1')
+    const calls: { path: string; body?: unknown }[] = []
+    const status = { auto: true, date: '2026-12-08', results: [{ id: 'doubao', label: '豆包', state: 'none', message: '没有每日签到', at: 'x' }], available: [{ id: 'doubao', label: '豆包', ignorable: true }, { id: 'qoder', label: 'Qoder', ignorable: true }], qoder: { configured: true } }
+    handler = normal((c) => {
+      if (c.path.startsWith('/checkin')) calls.push({ path: `${c.method} ${c.path}`, body: c.body })
+      if (c.path === '/checkin/manual') return [200, []]
+      if (c.path === '/checkin/ignore') return [200, { ...status, results: [], available: [], qoder: { configured: false }, ignored: [{ key: 'doubao:1', label: '豆包' }] }]
+      if (c.path === '/checkin') return [200, status]
+      return [404, {}]
+    })
+    await render()
+    await click('详情')
+    await waitText('豆包：今天没有签到活动')
+    expect(container.textContent).toContain('Qoder：今天还没签')
+    window.confirm = () => true
+    const stops = [...container.querySelectorAll('button')].filter((b) => b.textContent === '不再签')
+    expect(stops.length).toBe(2)
+    await act(async () => stops[0]!.click())
+    await waitText('不再签：')
+    expect(calls.find((x) => x.path === 'POST /checkin/ignore')?.body).toEqual({ id: 'doubao' })
+    // 全停掉了，小入口里也能恢复
+    expect([...container.querySelectorAll('button')].some((b) => b.textContent === '恢复')).toBe(true)
   })
 
   it('check-in notice: shows today once, with failures called out', async () => {

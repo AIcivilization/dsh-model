@@ -858,6 +858,8 @@ export class Daemon {
   async checkers(): Promise<Checker[]> {
     const out: Checker[] = []
     const home = this.ctx.paths.home
+    // 用户点过「不再签」的账号（§14.60、§14.61）：每一家都能停，最后统一去掉
+    const ignored = new Set(((await loadCheckin(home)).ignored ?? []).map((x) => x.key))
     const extra = await listWorkbuddyAccounts(home)
     const seen = new Set<string>()
     for (const rt of this.runtimes) {
@@ -867,13 +869,13 @@ export class Daemon {
       const uid = (await rt.wbStore.resolve().catch(() => null))?.uid
       if (uid) seen.add(uid)
       const tag = extra.length ? `（${accountTag(st.nickname, uid ?? '')}）` : ''
-      out.push({ id: 'workbuddy', label: `${rt.label}${tag}`, relogin: { action: 'source' }, run: async () => rt.wbClient.dailyCheckin(await rt.wbStore.resolve()) })
+      out.push({ id: 'workbuddy', label: `${rt.label}${tag}`, relogin: { action: 'source' }, ignoreKey: 'workbuddy', run: async () => rt.wbClient.dailyCheckin(await rt.wbStore.resolve()) })
     }
     for (const a of extra) {
       if (seen.has(a.uid)) continue
       seen.add(a.uid)
       const { store, client } = workbuddyAccountStore(home, a.file)
-      out.push({ id: `workbuddy:${a.uid}`, label: `WorkBuddy（${accountTag(a.nickname, a.uid)}）`, relogin: { action: 'workbuddy' }, run: async () => client.dailyCheckin(await store.resolve()) })
+      out.push({ id: `workbuddy:${a.uid}`, label: `WorkBuddy（${accountTag(a.nickname, a.uid)}）`, relogin: { action: 'workbuddy' }, ignoreKey: `workbuddy:${a.uid}`, run: async () => client.dailyCheckin(await store.resolve()) })
     }
     const qoders = await loadQoders(this.ctx)
     qoders.forEach((q, i) => {
@@ -881,13 +883,13 @@ export class Daemon {
       const region = q.region === 'cn' ? L('国内版', 'China') : ''
       const tag = q.name || (qoders.length > 1 ? `#${q.id}` : '')
       const label = tag ? `Qoder（${[tag, region].filter(Boolean).join(' · ')}）` : QODER_REGIONS[q.region].label
-      out.push({ id: i === 0 ? 'qoder' : `qoder:${q.id}`, label, relogin: { action: 'qoder' }, run: () => qoderCheckin(q.pat, q.region) })
+      out.push({ id: i === 0 ? 'qoder' : `qoder:${q.id}`, label, relogin: { action: 'qoder' }, ignoreKey: `qoder:${q.id}`, run: () => qoderCheckin(q.pat, q.region) })
     })
     // 豆包：用户粘贴的 Cookie，每个账号一个
     const doubaos = await loadDoubaos(this.ctx)
     doubaos.forEach((d, i) => {
       const tag = d.name || (doubaos.length > 1 ? `#${d.id}` : '')
-      out.push({ id: i === 0 ? 'doubao' : `doubao:${d.id}`, label: tag ? L(`豆包（${tag}）`, `Doubao (${tag})`) : L('豆包', 'Doubao'), relogin: { action: 'doubao' }, run: () => doubaoCheckin(d.cookie, d.seed) })
+      out.push({ id: i === 0 ? 'doubao' : `doubao:${d.id}`, label: tag ? L(`豆包（${tag}）`, `Doubao (${tag})`) : L('豆包', 'Doubao'), relogin: { action: 'doubao' }, ignoreKey: `doubao:${d.id}`, run: () => doubaoCheckin(d.cookie, d.seed) })
     })
     // OfficeAce（华为云）：浏览器登录过的账号；临时密钥快到期先续期（续期令牌只能用一次，换完马上存）
     const officeaces = await loadOfficeAces(this.ctx)
@@ -897,6 +899,7 @@ export class Daemon {
         id: i === 0 ? 'officeace' : `officeace:${o.id}`,
         label: tag ? `OfficeAce（${tag}）` : 'OfficeAce',
         relogin: { action: 'officeace' },
+        ignoreKey: `officeace:${o.id}`,
         run: async () => {
           let cred = ((await loadOfficeAces(this.ctx)).find((x) => x.id === o.id) ?? o).cred
           if (officeAceExpiring(cred)) {
@@ -908,8 +911,7 @@ export class Daemon {
       })
     })
     // Trae：本机装了并登录过 Trae 才有（读它自己的登录信息，不需要另外设置；VPS 上一般没有）。每个账号签一次
-    // 用户点过「不再签这个账号」的（§14.60）：先去掉再排 id，剩下的第一个照旧叫 trae
-    const ignored = new Set(((await loadCheckin(home)).ignored ?? []).map((x) => x.key))
+    // Trae 先去掉停掉的再排 id，剩下的第一个照旧叫 trae
     const traes = (await findTraeCredentials().catch(() => [])).filter((t) => !ignored.has(`trae:${t.accountId ?? t.source}`))
     traes.forEach((t, i) => {
       const id = i === 0 ? 'trae' : `trae:${t.accountId ?? t.source}`
@@ -924,7 +926,7 @@ export class Daemon {
     })
     // MiniMax Code、WPS 灵犀、DuMate、AStudio（移植自 dsh-checkin-all，设计 §14.28）：本机 App 登录着就签
     out.push(...(await extCheckers(log_, ignored).catch(() => [])))
-    return out
+    return out.filter((c) => !c.ignoreKey || !ignored.has(c.ignoreKey))
   }
 
   async checkinStatus(): Promise<{ auto: boolean; date: string; results: (CheckinItem & { advice?: string; relogin?: CheckinRelogin & { openable?: boolean } })[]; available: { id: CheckinId; label: string; ignorable?: boolean }[]; ignored: { key: string; label: string }[]; qoder: { configured: boolean; region?: string }; accounts: { workbuddy: { uid: string; label: string }[]; qoder: { id: string; label: string; region: string }[]; doubao: { id: string; label: string }[]; officeace: { id: string; label: string }[] }; missing: { id: string; label: string; action?: 'workbuddy' | 'qoder' | 'doubao' | 'officeace' | 'manual' | 'codearts'; reason?: string; found?: string[] }[]; localRead: 'mac' | 'win' | null }> {
@@ -968,7 +970,10 @@ export class Daemon {
         // 点过「不再签」的不算「这台还能签」（不然停掉的又被列出来）
         ...(checkers.some((c) => checkinKind(c.id) === 'trae') || (file.ignored ?? []).some((x) => checkinKind(x.key) === 'trae') ? [] : [{ id: 'trae', label: 'Trae', reason: L('这台没装 Trae：要在装了 Trae 的电脑上签', 'Trae is not installed here: it is checked in on a computer with Trae') }]),
         ...extMissing(new Set([...checkers.map((c) => checkinKind(c.id)), ...(file.ignored ?? []).map((x) => checkinKind(x.key))])),
-      ].map((m) => ({ ...m, ...(hints.get(m.id) ? { hint: hints.get(m.id) } : {}) })),
+      ]
+        // 停掉的家不再列成「这台还能签」（不然刚停又被催着加回来）
+        .filter((m) => !(file.ignored ?? []).some((x) => checkinKind(x.key) === m.id))
+        .map((m) => ({ ...m, ...(hints.get(m.id) ? { hint: hints.get(m.id) } : {}) })),
     }
   }
 
@@ -1987,7 +1992,7 @@ export class Daemon {
           return ok(await this.checkinStatus())
         }
         const c = (await this.checkers()).find((x) => x.id === String(b.id ?? ''))
-        if (!c?.ignoreKey) return fail(404, 'not_found', L('这个签到项不能这样停掉（在签到账号里删除它）', 'This check-in item cannot be stopped this way (remove it under check-in accounts)'))
+        if (!c?.ignoreKey) return fail(404, 'not_found', L('找不到这个签到项（可能已经删掉了），刷新一下再试', 'Check-in item not found (maybe already removed); refresh and try again'))
         await setIgnored(this.ctx.paths.home, { key: c.ignoreKey, label: c.label }, true, this.ctx.owner)
         return ok(await this.checkinStatus())
       }
