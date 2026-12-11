@@ -64,7 +64,7 @@ const ALLOWED = [
   ['GET', /^\/self$/],
   ['GET', /^\/failures$/],
   ['GET', /^\/checkin$/],
-  ['POST', /^\/checkin(\/auto|\/qoder|\/workbuddy|\/doubao|\/doubao\/scan|\/officeace|\/codearts|\/custom|\/export|\/import)?$/],
+  ['POST', /^\/checkin(\/auto|\/qoder|\/workbuddy|\/doubao|\/doubao\/scan|\/officeace|\/codearts|\/custom|\/export|\/import|\/ignore|\/open-app)?$/],
   ['DELETE', /^\/checkin\/qoder(\/[A-Za-z0-9_-]{1,40})?$/],
   ['DELETE', /^\/checkin\/workbuddy\/[A-Za-z0-9_-]{1,80}$/],
   ['DELETE', /^\/checkin\/doubao\/[A-Za-z0-9_-]{1,40}$/],
@@ -73,7 +73,7 @@ const ALLOWED = [
   ['POST', /^\/checkin\/manual\/[A-Za-z][A-Za-z0-9_-]{1,31}$/],
   ['DELETE', /^\/checkin\/manual\/[A-Za-z][A-Za-z0-9_-]{1,31}\/[A-Za-z0-9_-]{1,40}$/],
   ['DELETE', /^\/checkin\/custom\/[A-Za-z][A-Za-z0-9_-]{1,31}$/],
-  ['POST', /^\/models\/test$/],
+  ['POST', /^\/models\/(test|test-done)$/],
   ['GET', /^\/combos$/],
   ['POST', /^\/combos$/],
   ['PUT', /^\/combos\/[a-z0-9-]{1,40}$/],
@@ -81,7 +81,7 @@ const ALLOWED = [
   ['POST', /^\/self\/(update|uninstall)$/],
   ['GET', /^\/sources\/[a-z0-9-]{2,40}\/models$/],
   ['POST', /^\/sources\/[a-z0-9-]{2,40}\/models$/],
-  ['POST', /^\/sources\/[a-z0-9-]{2,40}\/(enable|disable|logout)$/],
+  ['POST', /^\/sources\/[a-z0-9-]{2,40}\/(enable|disable|logout|base)$/],
   ['GET', /^\/free$/],
   ['GET', /^\/spend(\?model=[^\s&#]{1,200})?$/],
   ['GET', /^\/routes$/],
@@ -330,7 +330,11 @@ export function apply(ctx) {
           const method = String(call.method ?? 'GET').toUpperCase()
           const path = String(call.path ?? '')
           if (!ALLOWED.some(([m, re]) => m === method && re.test(path))) {
-            return json(res, 403, { error: { code: 'not_allowed', message: `${method} ${path}` } })
+            // 页面要调的接口不在放行名单里：多半是 dsh-model 自己漏写了（GitHub #8），说清楚，别只吐一个路径
+            const message = call.lang === 'en'
+              ? `This action was blocked by the dsh-model plugin (${method} ${path} is not on its allow list). This is a dsh-model bug: update dsh-model, and if it still happens, report it on GitHub.`
+              : `这个操作被 dsh-model 插件拦下了（${method} ${path} 不在放行名单里）。这是 dsh-model 的问题：请升级 dsh-model，升级后还出现请到 GitHub 反馈。`
+            return json(res, 403, { error: { code: 'not_allowed', message } })
           }
           let cfg
           try {

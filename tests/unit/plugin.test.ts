@@ -67,6 +67,22 @@ describe('dsh plugin host side', () => {
       // 白名单外
       expect((await call({ method: 'GET', path: '/../../etc' })).status).toBe(403)
       expect((await call({ method: 'POST', path: '/opencode/../keys' })).status).toBe(403)
+      expect((await call({ method: 'POST', path: '/checkin/evil' })).status).toBe(403)
+      expect((await call({ method: 'POST', path: '/checkin/ignore/../keys' })).status).toBe(403)
+      const refused = (await (await call({ method: 'POST', path: '/checkin/evil', lang: 'zh' })).json()) as { error: { code: string; message: string } }
+      expect(refused.error.code).toBe('not_allowed')
+      expect(refused.error.message).toContain('不在放行名单里')
+      // 防回归（GitHub #8）：页面里写死的每个调用都必须能穿过放行名单
+      const client = readFileSync(new URL('../../plugin/client.js', import.meta.url), 'utf8')
+      const sample: Record<string, string> = { kind: 'qoder', action: 'update' }
+      const used = [...client.matchAll(/'(GET|POST|PUT|DELETE)',\s*(['`])(\/[^'`]*)\2/g)].map(([, m, , p]) => [
+        m,
+        p.replace(/\$\{(?:encodeURIComponent\()?([A-Za-z_.]+)\)?\}/g, (_x, v: string) => sample[v] ?? 'abc1'),
+      ])
+      expect(used.length).toBeGreaterThan(50)
+      const blocked = []
+      for (const [m, p] of used) if ((await call({ method: m, path: p, body: {} })).status !== 200) blocked.push(`${m} ${p}`)
+      expect(blocked).toEqual([])
       // 没令牌 / 跨站
       expect((await call({ method: 'GET', path: '/sources' }, { 'x-dsh-model-token': 'nope' })).status).toBe(403)
       expect((await call({ method: 'GET', path: '/sources' }, { origin: 'https://evil.example' })).status).toBe(403)

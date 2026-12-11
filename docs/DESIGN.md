@@ -1289,3 +1289,12 @@ GitHub issue #4（目录体检机器人，`scripts/probe-catalog.mjs`）报硅�
 - 「不再签」本来就能随时恢复，不需要确认：点了就停，下面出一句「已不再签 X……点『恢复』就能接着签」；「恢复」也出一句提示。
 - 测试里把 `window.confirm` 换成总是返回「取消」，证明不靠它。
 - 其他还在用 `window.confirm` 的按钮（删除账号等）没改，等确认 dsh 里它们是否也点不动再说。
+
+### 14.63 插件放行名单漏了四个接口（0.39.5）
+
+GitHub #8：点「不再签」报 `POST /checkin/ignore`，点「打开 X 重新登录」报 `POST /checkin/open-app`。守护进程两个接口都好的，请求在插件宿主端（`plugin/index.js` 的 `ALLOWED`）就被 403 挡了。§14.62 当时以为是确认框不弹，其实真正的原因是这个；去掉确认框没坏处，留着。
+
+- 对照 `plugin/client.js` 里所有调用，漏了四个，一起补上：`POST /checkin/ignore`、`POST /checkin/open-app`、`POST /models/test-done`（「全部测一下」测完后的同步，0.39.1 加的）、`POST /sources/<id>/base`（改 Ollama / LM Studio 地址）。
+- 被挡时的报错不再只有「方法 + 路径」：按页面语言说「这个操作被 dsh-model 插件拦下了（… 不在放行名单里）。这是 dsh-model 的问题：请升级，还出现请到 GitHub 反馈」，code 仍是 `not_allowed`。
+- 防回归：`tests/unit/plugin.test.ts` 把 `client.js` 里所有写死的 `'方法', '路径'` 调用（路径里的 `${…}` 换成样例值）逐个发给宿主端，必须全部放行；名单外的路径（`/checkin/evil`、`/checkin/ignore/../keys`）仍然 403。以后页面加了接口而名单没加，测试直接失败。
+- 不新增出网地址。
