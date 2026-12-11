@@ -246,6 +246,7 @@ dsh · 编辑器 · 脚本 ──Bearer key──▶ 引擎 127.0.0.1:8317/v1（
 - [@boyingliu01](https://github.com/boyingliu01)：Trae 签到认 Trae CLI 的登录，附了定位和补丁（[#3](https://github.com/AIcivilization/dsh-model/issues/3)）
 - [@yan896455089-glitch](https://github.com/yan896455089-glitch)：智谱免费档列不出来、Flash 名字误标收费模型（[#5](https://github.com/AIcivilization/dsh-model/issues/5)）
 - [@a4you2163](https://github.com/a4you2163)：数据跟着 DSH 走（便携版、不占 C 盘），加导出 / 导入配置（[#7](https://github.com/AIcivilization/dsh-model/issues/7)）
+- [@Simon404Error](https://github.com/Simon404Error)：「不再签」「打开 App 重新登录」被插件放行名单挡住，附了定位、补丁和验证（[#8](https://github.com/AIcivilization/dsh-model/issues/8)）
 
 有问题或建议，欢迎 [提 issue](https://github.com/AIcivilization/dsh-model/issues)。
 

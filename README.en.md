@@ -246,6 +246,7 @@ Thanks to the people whose reports made dsh-model better:
 - [@boyingliu01](https://github.com/boyingliu01): Trae check-in reads the Trae CLI sign-in, with the diagnosis and a patch ([#3](https://github.com/AIcivilization/dsh-model/issues/3))
 - [@yan896455089-glitch](https://github.com/yan896455089-glitch): Zhipu free models missing from the list, and paid Flash models flagged free by name ([#5](https://github.com/AIcivilization/dsh-model/issues/5))
 - [@a4you2163](https://github.com/a4you2163): data lives with DSH (portable-friendly, off the system drive), plus settings export / import ([#7](https://github.com/AIcivilization/dsh-model/issues/7))
+- [@Simon404Error](https://github.com/Simon404Error): "Stop checking in" and "Open the app to sign in" blocked by the plugin allow list, with the diagnosis, a patch and verification ([#8](https://github.com/AIcivilization/dsh-model/issues/8))
 
 Questions or ideas are welcome as [issues](https://github.com/AIcivilization/dsh-model/issues).
 
