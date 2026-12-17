@@ -654,20 +654,34 @@ export class WorkBuddyUpstreamClient {
      * moved onto an unmeasured one.
      */
     /**
-     * 每日签到（只有国内版有）。dsh-model 加：接口与"已签到"的判断照 corrinehu/dsh-buddy-checkin（MIT）。
-     * 返回 signed（这次签上了，credit 是送的积分）或 already（今天已经签过）；其他情况抛错。
+     * 每日签到（国内版 copilot / 国际版 workbuddy.ai 都有）。dsh-model 加：接口与"已签到"的判断照
+     * corrinehu/dsh-buddy-checkin（MIT），国际版的认证头照 dsh-checkin-all 实测（X-Product-Code: workbuddy）。
+     * 返回 signed（这次签上了，credit 是送的积分）、already（今天已经签过）或 none（无资格 / 活动结束）；
+     * 其他情况抛错。
      */
     async dailyCheckin(credential) {
+        const international = regionOf(credential.domain) === 'global';
+        const headers = billingHeaders(credential);
+        if (international) {
+            // 国际版缺这几个头会只回 401 HTML；X-Domain 照官方客户端固定 www.workbuddy.ai
+            headers['X-Domain'] = 'www.workbuddy.ai';
+            headers['X-Product'] = 'SaaS';
+            headers['X-Product-Code'] = 'workbuddy';
+            headers['User-Agent'] = 'WorkBuddy/5.5.2 WorkBuddy AI/5.5.2 CLI/5.5.2';
+        }
         const response = await fetch(`${billingBase(credential)}/v2/billing/meter/daily-checkin`, {
             method: 'POST',
-            headers: billingHeaders(credential),
+            headers,
             body: '{}',
             signal: AbortSignal.timeout(JSON_TIMEOUT_MS),
         });
         const envelope = await readEnvelope(response);
-        if (envelope.msg.includes('已签到'))
+        const code = Number(envelope.code);
+        if (envelope.msg.includes('已签到') || code === 10001 || code === 1001)
             return { state: 'already' };
-        if (!response.ok || (envelope.code !== undefined && envelope.code !== 0))
+        if (code === 1002 || code === 1003)
+            return { state: 'none', message: envelope.msg || (code === 1002 ? '当前无领取资格' : '活动已结束') };
+        if (!response.ok || (envelope.code !== undefined && code !== 0))
             throw envelopeError(response.status, envelope);
         const data = typeof envelope.data === 'object' && envelope.data !== null ? envelope.data : {};
         return { state: 'signed', ...(typeof data['credit'] === 'number' ? { credit: data['credit'] } : {}) };

@@ -48,7 +48,8 @@ export interface CheckinFile {
 export type CheckinRelogin =
   | { action: 'app'; app: string; openable?: boolean }
   | { action: 'cli'; command: string; from?: string }
-  | { action: 'workbuddy' | 'officeace' | 'doubao' | 'qoder' | 'source' }
+  | { action: 'workbuddy'; region?: 'cn' | 'intl' }
+  | { action: 'officeace' | 'doubao' | 'qoder' | 'source' }
   | { action: 'manual'; kind: string }
 
 /** 一家能签到的产品 */
@@ -118,6 +119,11 @@ export function checkinAdvice(itemId: CheckinId, message: string, relogin?: Chec
       return L(`${app} 登录过期：打开 ${app} 重新登录一次，下次签到会自动用上`, `${app} sign-in expired: open ${app} and sign in again; the next check-in picks it up`)
     }
     if (id === 'qoder') return L('Qoder 个人访问令牌失效：在签到卡片里删掉它再添加一个新的', 'The Qoder access token no longer works: remove it in the check-in card and add a new one')
+    if (id === 'workbuddy-ai') {
+      return itemId.includes(':')
+        ? L('这个 WorkBuddy 国际版签到账号的登录过期：在签到卡片里删掉它再添加一次', 'This WorkBuddy International check-in account has expired: remove it in the check-in card and add it again')
+        : L('WorkBuddy 国际版登录过期：在来源里重新登录 WorkBuddy AI', 'WorkBuddy International sign-in expired: sign in to WorkBuddy AI again under Sources')
+    }
     return itemId.includes(':') ? L('这个 WorkBuddy 签到账号的登录过期：在签到卡片里删掉它再添加一次', 'This WorkBuddy check-in account has expired: remove it in the check-in card and add it again') : L('WorkBuddy 登录过期：在来源里重新登录 WorkBuddy', 'WorkBuddy sign-in expired: sign in to WorkBuddy again under Sources')
   }
   if (/timeout|timed out|fetch failed|network|ECONN/i.test(message)) return L('网络不通：稍后会自动再试', 'Network problem: it will retry automatically')

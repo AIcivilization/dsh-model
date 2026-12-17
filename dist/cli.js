@@ -73,7 +73,7 @@ function help() {
   login <来源> / logout <来源>          同 source enable / source logout
   stats                                按 key / 来源 / 模型的成功率、延迟、速度
   failures                             最近 24 小时失败的请求，以及该怎么办
-  checkin                              现在签到一次（WorkBuddy 国内版、Qoder、Trae；默认每天自动签）
+  checkin                              现在签到一次（WorkBuddy 国内版 / 国际版、Qoder、Trae；默认每天自动签）
   combo [list|add <名称> <模型…>|remove <id>]  组合切换：按顺序试几个模型，一个不行换下一个
   free [discover|optin <来源> <上限>|optout <来源>|add <名字> <地址> <key> [--free <周期>]]  免费额度：免费池 free/auto、还能领的、手动添加来源
   status                               一屏总览
@@ -112,7 +112,7 @@ Usage: dsh-model <command> [options]
   login <source> / logout <source>     Same as source enable / source logout
   stats                                Success rate, latency and speed by key / source / model
   failures                             Failed requests in the last 24 hours, and what to do
-  checkin                              Check in now (WorkBuddy China, Qoder, Trae; automatic daily by default)
+  checkin                              Check in now (WorkBuddy China / International, Qoder, Trae; automatic daily by default)
   combo [list|add <name> <model…>|remove <id>]  Combos: try several models in order, moving on when one fails
   free [discover|optin <source> <cap>|optout <source>|add <name> <url> <key> [--free <cycle>]]  Free quota: the free/auto pool, what is left to claim, add your own source
   status                               Overview
