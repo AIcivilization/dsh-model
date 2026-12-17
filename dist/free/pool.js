@@ -50,7 +50,7 @@ export async function loadPoolState(home) {
 export async function savePoolState(home, s, owner) {
     await writeJson(poolStatePath(home), s, { owner });
 }
-const NON_CHAT = /image|embed|bge-|rerank|tts|whisper|audio|ocr|asr|vision-only|moderation|guard|(^|\/)(auto|default-model)$/i;
+export const NON_CHAT = /image|embed|bge-|rerank|tts|whisper|audio|ocr|asr|vision-only|moderation|guard|(^|\/)(auto|default-model)$/i;
 const FAST_RE = /flash|lite|mini|small|tiny|speed|instant|nano|air|haiku|(^|[^0-9.])([0-9]|1[0-4])(\.\d+)?b(?![a-z])/i;
 const BIG_RE = /pro|max|plus|large|ultra|opus|sonnet|deepseek-v|kimi-k|glm-5|qwen3|gpt-oss-120b|llama-4|405b/i;
 export const isFast = (model) => FAST_RE.test(model);
@@ -177,8 +177,13 @@ export function poolOrder(candidates, tier, state, now = Date.now()) {
     const pool = candidates.filter((m) => (tier === 'auto' ? true : tier === 'fast' ? m.fast : !m.fast));
     const best = new Set();
     const bySource = new Map();
-    for (const m of pool)
-        bySource.set(m.source, [...(bySource.get(m.source) ?? []), m]);
+    for (const m of pool) {
+        const group = bySource.get(m.source);
+        if (group)
+            group.push(m);
+        else
+            bySource.set(m.source, [m]);
+    }
     for (const list of bySource.values())
         for (const m of [...list].sort((a, b) => b.score - a.score).slice(0, PER_SOURCE))
             best.add(m.alias);

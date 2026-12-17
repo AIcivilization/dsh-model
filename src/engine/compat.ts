@@ -163,6 +163,7 @@ export async function loadCompatUpstreams(ctx: Ctx): Promise<CompatUpstream[]> {
   const live = await loadLivePrices(ctx.paths.home)
   // 免费池的判定要知道今天签上了哪些（§14.38）
   const poolCfg = { ...(cfg?.freePool ?? {}), checkedIn: await checkedInKinds(ctx.paths.home).catch(() => []) }
+  const included = new Set(poolCfg.include ?? [])
   const showBroken = cfg?.showBrokenModels === true
   for (const [id, s] of Object.entries(secrets.apikeys ?? {})) {
     const p = keyProvider(id)
@@ -184,7 +185,7 @@ export async function loadCompatUpstreams(ctx: Ctx): Promise<CompatUpstream[]> {
         // 用户在「发现」里核对后加进免费池的，也按免费（是用户自己确认的）
         // 用户自己加的、但官网价格页查出收费（§14.56）：照样留在免费池（用户的选择），名字上如实写「计费」
         const userPriced = Boolean(live.sources[id]?.userFlagged && Object.keys(live.sources[id]!.userFlagged!).some((x) => x.toLowerCase() === m.id.toLowerCase()))
-        const free = Boolean(s.free) || freeProof(id, m, entries, poolCfg) !== null || ((cfg?.freePool?.include ?? []).includes(`${id}/${m.id}`) && !userPriced)
+        const free = Boolean(s.free) || freeProof(id, m, entries, poolCfg) !== null || (included.has(`${id}/${m.id}`) && !userPriced)
         const gift = !free && Boolean(p.giftFirst)
         const alias = `${id}/${m.id}`
         const broken = health.broken[alias]

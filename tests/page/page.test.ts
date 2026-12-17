@@ -672,6 +672,111 @@ describe('settings page', () => {
     prompt.mockRestore()
   })
 
+  it('free pool: filters by source and name, reviews the exact batch, and retries without losing the selection (#9)', async () => {
+    window.localStorage.setItem('dsh-model.guideDone', '1')
+    window.localStorage.removeItem('dsh-model.freeOpen')
+    const model = (source: string, model: string) => ({ source, model, alias: `${source}/${model}`, label: source === 'sf' ? '硅基流动' : '魔搭' })
+    const a = model('sf', 'org/Qwen1')
+    const b = model('sf', 'org/Qwen2')
+    const c = model('ms', 'org/Qwen1')
+    const more = Array.from({ length: 51 }, (_, i) => model('ms', `other-${i}`))
+    const overview = {
+      catalogUpdatedAt: '2026-12-17', entries: [], discoveries: [], config: {},
+      summary: { connected: 2, missing: 0, checkinConnected: 0, checkinMissing: 0, poolModels: { auto: 0 } },
+      pool: [], members: [], addable: [...more, a, c, b],
+    }
+    const posts: unknown[] = []
+    handler = normal((call) => {
+      if (call.path === '/free') return [200, overview]
+      if (call.path === '/free/model' && call.method === 'POST') {
+        posts.push(call.body)
+        if (posts.length === 1) return [400, { error: { message: '暂时无法保存' } }]
+        if (posts.length === 2) return [200, { ...overview, members: [a, b], userAdded: [a, b], addable: [...more, c] }]
+        return [200, { ...overview, config: { exclude: [a.alias, b.alias] } }]
+      }
+      return [404, {}]
+    })
+    await render()
+    await waitText('按来源管理免费池')
+    const setFilter = async (el: HTMLInputElement | HTMLSelectElement, value: string) => {
+      const select = el instanceof HTMLSelectElement
+      Object.getOwnPropertyDescriptor(select ? HTMLSelectElement.prototype : HTMLInputElement.prototype, 'value')!.set!.call(el, value)
+      await act(async () => el.dispatchEvent(new Event(select ? 'change' : 'input', { bubbles: true })))
+    }
+    const search = container.querySelector<HTMLInputElement>('input[aria-label="搜索来源或模型"]')!
+    const filter = container.querySelector<HTMLSelectElement>('select[aria-label="筛选来源"]')!
+    const box = (alias: string) => container.querySelector<HTMLInputElement>(`input[aria-label="${alias}"]`)
+    expect(box(a.alias)).toBeNull()
+    await click('全选筛选结果')
+    expect(container.textContent).toContain('已选 54 / 54')
+    await click('取消全选')
+    await click('显示更多（还有 4 个）')
+    expect(box(a.alias)).toBeTruthy()
+    await setFilter(search, ' QWEN ')
+    await click('全选筛选结果')
+    expect(container.textContent).toContain('已选 3 / 3')
+    await setFilter(filter, 'sf')
+    expect(box(c.alias)).toBeNull()
+    expect(container.textContent).toContain('已选 0 / 2')
+    await act(async () => box(a.alias)!.click())
+    await act(async () => box(b.alias)!.click())
+    await click('批量加入免费池')
+    const dialog = container.querySelector('[role=dialog]')!
+    expect(dialog.textContent).toContain('没有核实')
+    expect(dialog.textContent).toContain(a.alias)
+    expect(dialog.textContent).toContain(b.alias)
+    expect(dialog.textContent).not.toContain(c.alias)
+    await click('取消')
+    expect(posts).toEqual([])
+    await click('批量加入免费池')
+    await click('已核对价格，确认加入')
+    await waitText('暂时无法保存')
+    expect(container.textContent).toContain('已选 2 / 2')
+    await click('批量加入免费池')
+    await click('已核对价格，确认加入')
+    const aliases = [a.alias, b.alias]
+    expect(posts).toEqual([{ aliases, on: true }, { aliases, on: true }])
+    expect(container.textContent).toContain('已添加 2 个模型')
+    expect(filter.value).toBe('')
+    expect(box(c.alias)).toBeTruthy()
+    await click('池内模型（2）')
+    expect(container.textContent).toContain('已选 0 / 2')
+    await click('全选筛选结果')
+    await click('批量移出免费池')
+    await click('确认移出')
+    expect(posts).toHaveLength(3)
+    expect(posts[2]).toEqual({ aliases, on: false })
+    expect(container.textContent).toContain('已移出 2 个模型')
+    await click('自己加模型进免费池（54）')
+    await setFilter(container.querySelector<HTMLInputElement>('input[aria-label="搜索来源或模型"]')!, 'sf/org/Qwen2')
+    await click('放回')
+    await click('已核对价格，确认加入')
+    expect(posts[3]).toEqual({ alias: b.alias, on: true })
+  })
+
+  it('free pool: deduplicates tiers on older daemons, and includes inactive manual models and removed local models', async () => {
+    window.localStorage.setItem('dsh-model.freeOpen', '1')
+    const local = { source: 'ollama', model: 'same', label: 'Ollama', alias: 'ollama/same' }
+    const manual = { source: 'sf', model: 'same', label: '硅基流动', alias: 'sf/same', warning: { reason: 'priced', input: 1, output: 2, at: new Date().toISOString() } }
+    const overview = {
+      catalogUpdatedAt: '2026-12-17', entries: [], discoveries: [], config: { exclude: ['ollama/other'] },
+      summary: { connected: 1, missing: 0, checkinConnected: 0, checkinMissing: 0, poolModels: { auto: 1 } },
+      pool: [{ tier: 'auto', models: [local] }, { tier: 'fast', models: [local] }], userAdded: [manual],
+    }
+    handler = normal((c) => c.path === '/free' ? [200, overview] : [404, {}])
+    await render()
+    await waitText('池内模型（2）')
+    expect(container.textContent).toContain('暂不可用')
+    const search = container.querySelector<HTMLInputElement>('input[aria-label="搜索来源或模型"]')!
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '硅基')
+    await act(async () => search.dispatchEvent(new Event('input', { bubbles: true })))
+    expect(container.textContent).toContain('已选 0 / 1')
+    expect(container.querySelector('input[aria-label="ollama/same"]')).toBeNull()
+    await click('自己加模型进免费池（1）')
+    expect(container.textContent).toContain('官网价格页显示收费')
+    expect(container.querySelector('input[aria-label="ollama/other"]')).toBeTruthy()
+  })
+
   it('free pool money guard: a paid-balance drop shows up in the card and in the shell; confirm-first quotas ask before joining', async () => {
     window.localStorage.setItem('dsh-model.guideDone', '1')
     window.localStorage.setItem('dsh-model.freeOpen', '1')

@@ -12,7 +12,7 @@ import { LOCAL_SERVERS } from '../integrations/local.js';
 import { activeEntries, beijingToday, loadCatalog, refreshCatalog } from './catalog.js';
 import { BALANCE_SOURCES, balanceDropped, fetchPaidBalance } from './balance.js';
 import { loadLivePrices } from './live-price.js';
-import { FREE_PREFIX, RateLimiter, SUSPECT_DAYS, TIERS, VERIFY_MAX_DAYS, VERIFY_WARN_DAYS, limitsOf, rateCooldown, isGoneFailure, onlyFailures, verifiedDaysAgo, isQuotaFailure, loadPoolState, needsConfirm, poolCandidates, poolOrder, savePoolState } from './pool.js';
+import { FREE_PREFIX, NON_CHAT, RateLimiter, SUSPECT_DAYS, TIERS, VERIFY_MAX_DAYS, VERIFY_WARN_DAYS, limitsOf, rateCooldown, isGoneFailure, onlyFailures, verifiedDaysAgo, isQuotaFailure, loadPoolState, needsConfirm, poolCandidates, poolOrder, savePoolState } from './pool.js';
 const KEY_IDS = new Set(KEY_PROVIDERS.map((p) => p.id));
 const LOCAL_IDS = new Set(LOCAL_SERVERS.map((s) => s.id));
 /** 上游里能进免费池的：key 来源（含手动加的）和本机模型；别名带 auto/ 的是同名切换，不算 */
@@ -411,20 +411,23 @@ export class FreePool {
         const api = views.filter((v) => v.kind === 'api');
         const ck = views.filter((v) => v.kind === 'checkin');
         const byId = new Map(entries.map((e) => [e.id, e]));
-        const labelOf = (source) => inp.upstreams.find((u) => u.name === source)?.label ?? source;
+        const labels = new Map(inp.upstreams.map((u) => [u.name, u.label]));
+        const labelOf = (source) => labels.get(source) ?? inp.secrets.apikeys?.[source]?.label ?? source;
+        const included = new Set(inp.config.include ?? []);
         const whyOf = (m) => {
             if (m.cycle === 'local')
                 return L('本机模型', 'Local model');
             const e = m.entryId ? byId.get(m.entryId) : undefined;
             if (e)
                 return m.charges ? L(`${localized(e).name}（会扣钱，你设了上限）`, `${localized(e).name} (charges; you set a cap)`) : localized(e).name;
-            if (isCustomId(m.source))
+            if (isCustomId(m.source) && inp.secrets.apikeys?.[m.source]?.free)
                 return L('你标成免费额度的来源', 'A source you marked as free');
-            if ((inp.config.include ?? []).includes(m.alias))
+            if (included.has(m.alias))
                 return L('你核对后加进来的', 'You checked and added it');
             return L('平台标明价格为 0', 'Priced at 0 by the platform');
         };
-        const pool = TIERS.map((tier) => ({ tier, models: poolOrder(cands, tier, state).map((m) => ({ alias: m.alias, source: m.source, label: labelOf(m.source), model: m.model, why: whyOf(m), cycle: m.cycle, charges: m.charges })) }));
+        const view = (m) => ({ alias: m.alias, source: m.source, label: labelOf(m.source), model: m.model, why: whyOf(m), cycle: m.cycle, charges: m.charges });
+        const pool = TIERS.map((tier) => ({ tier, models: poolOrder(cands, tier, state).map(view) }));
         return {
             catalogUpdatedAt: cat.updatedAt,
             summary: {
@@ -436,6 +439,7 @@ export class FreePool {
             },
             entries: views,
             pool,
+            members: cands.map(view),
             custom: Object.entries(inp.secrets.apikeys ?? {})
                 .filter(([id]) => isCustomId(id))
                 .map(([id, s]) => ({ id, label: s.label ?? id.slice('custom-'.length), ...(s.free ? { cycle: s.cycle ?? 'forever' } : {}), ...(s.until ? { until: s.until } : {}) })),
@@ -456,14 +460,12 @@ export class FreePool {
                     const url = entries.find((e) => e.kind === 'api' && e.source === source)?.url ?? KEY_PROVIDERS.find((p) => p.id === source)?.keyUrl;
                     for (const m of cat.models) {
                         const alias = `${source}/${m.id}`;
-                        if (inPool.has(alias) || (inp.config.include ?? []).includes(alias))
-                            continue;
-                        if (/image|embed|bge-|rerank|tts|whisper|audio|ocr|asr/i.test(m.id))
+                        if (inPool.has(alias) || included.has(alias) || NON_CHAT.test(m.id))
                             continue;
                         out.push({ source, label: labelOf(source), model: m.id, alias, ...(url ? { url } : {}) });
                     }
                 }
-                return out.slice(0, 2000);
+                return out;
             })(),
             userAdded: (inp.config.include ?? []).filter((a) => a.includes('/')).map((alias) => {
                 const source = alias.split('/')[0];

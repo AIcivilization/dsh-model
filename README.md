@@ -77,6 +77,7 @@
 - **还能领什么，一目了然**：设置页「免费额度」卡片列出每一份额度（周期、平台给的免费数量、门槛、截止日），没领的点「去领」打开官方页面、「填 key」就进池。
 - **自动发现新的**：每天检查一次额度目录有没有新条目、已接入的平台有没有上新免费模型，**问过你**再加。
 - **自己加**：任何 OpenAI 兼容服务都能手动加（可以加很多个），勾「免费额度」就进池。
+- 在设置页「免费额度」的 **按来源管理免费池** 中，选来源或搜索模型名，就能勾选多个模型或全选筛选结果。到「池内模型」批量移出，到「自己加模型进免费池」批量加入或放回。**手动加入前请逐个核对官网价格**，调用收费模型会花钱。
 
 只能在产品里用的签到积分（Trae、Qoder、MiniMax Code……）不进 key，由上面的签到替你领。命令行：`dsh-model free`。
 
@@ -247,6 +248,7 @@ dsh · 编辑器 · 脚本 ──Bearer key──▶ 引擎 127.0.0.1:8317/v1（
 - [@yan896455089-glitch](https://github.com/yan896455089-glitch)：智谱免费档列不出来、Flash 名字误标收费模型（[#5](https://github.com/AIcivilization/dsh-model/issues/5)）
 - [@a4you2163](https://github.com/a4you2163)：数据跟着 DSH 走（便携版、不占 C 盘），加导出 / 导入配置（[#7](https://github.com/AIcivilization/dsh-model/issues/7)）
 - [@Simon404Error](https://github.com/Simon404Error)：「不再签」「打开 App 重新登录」被插件放行名单挡住，附了定位、补丁和验证（[#8](https://github.com/AIcivilization/dsh-model/issues/8)）
+- [@peng533-w](https://github.com/peng533-w) 建议按来源分组和搜索免费池模型，支持批量加入和移出（[#9](https://github.com/AIcivilization/dsh-model/issues/9)）
 
 有问题或建议，欢迎 [提 issue](https://github.com/AIcivilization/dsh-model/issues)。
 

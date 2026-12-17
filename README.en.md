@@ -88,6 +88,7 @@ ModelScope's daily free calls, Cloudflare's daily Neurons, OpenRouter's `:free` 
 - **See what is left to claim**: the "Free quota" card lists every quota (cycle, the free amount the provider gives, requirements, end date), with "Claim" to open the official page and "Add key" to put it in the pool.
 - **Finds new ones**: once a day it checks the quota catalog for new entries and connected platforms for new free models, and **asks you** before adding.
 - **Add your own**: any OpenAI-compatible service, as many as you like; tick "free quota" and it joins the pool.
+- Under **Free quota → Manage pool by source**, filter by source or search for a model. Check individual models or select all matches. Use “In pool” to remove them together or “Add to pool” to add or restore them. **Check each model’s official price first.** You pay for calls to paid models you add.
 
 Check-in credits that only work inside a product (Trae, Qoder, MiniMax Code…) never go through the key; the check-in above claims them. Command line: `dsh-model free`.
 
@@ -247,6 +248,7 @@ Thanks to the people whose reports made dsh-model better:
 - [@yan896455089-glitch](https://github.com/yan896455089-glitch): Zhipu free models missing from the list, and paid Flash models flagged free by name ([#5](https://github.com/AIcivilization/dsh-model/issues/5))
 - [@a4you2163](https://github.com/a4you2163): data lives with DSH (portable-friendly, off the system drive), plus settings export / import ([#7](https://github.com/AIcivilization/dsh-model/issues/7))
 - [@Simon404Error](https://github.com/Simon404Error): "Stop checking in" and "Open the app to sign in" blocked by the plugin allow list, with the diagnosis, a patch and verification ([#8](https://github.com/AIcivilization/dsh-model/issues/8))
+- [@peng533-w](https://github.com/peng533-w) suggested grouping and searching free pool models by source and adding or removing multiple models at once ([#9](https://github.com/AIcivilization/dsh-model/issues/9))
 
 Questions or ideas are welcome as [issues](https://github.com/AIcivilization/dsh-model/issues).
 

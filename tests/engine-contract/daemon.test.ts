@@ -262,7 +262,14 @@ describe('daemon core against a real engine', () => {
       expect([a.id, g.id]).toEqual(['custom-busy', 'custom-good'])
       expect(await waitFor((ids) => ids.includes('free/auto') && ids.includes('custom-busy/busy-70b'))).toBe(true)
       const before = await daemon.freeOverview()
-      expect(before.pool.find((p) => p.tier === 'auto')!.models.map((m) => m.alias)).toEqual(['custom-busy/busy-70b', 'custom-good/good-8b'])
+      const aliases = ['custom-busy/busy-70b', 'custom-good/good-8b']
+      expect(before.pool.find((p) => p.tier === 'auto')!.models.map((m) => m.alias)).toEqual(aliases)
+      // 两家一起移出后，直连模型仍在，免费池下线。一起放回后仍按原来的顺序尝试。
+      const toggle = (on: boolean) => daemon.handle('POST', '/free/model', { aliases, on }, new URLSearchParams())
+      expect((await toggle(false)).status).toBe(200)
+      expect(await waitFor((ids) => aliases.every((a) => ids.includes(a)) && !ids.includes('free/auto'))).toBe(true)
+      expect((await toggle(true)).status).toBe(200)
+      expect(await waitFor((ids) => ids.includes('free/auto'))).toBe(true)
       const chat = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, { method: 'POST', headers: { Authorization: `Bearer ${dshKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'free/auto', messages: [{ role: 'user', content: 'ping' }] }) })
       expect(chat.status).toBe(200)
       expect(((await chat.json()) as { choices: { message: { content: string } }[] }).choices[0]!.message.content).toBe('free-ok')

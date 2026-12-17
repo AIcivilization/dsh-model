@@ -751,6 +751,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState('')
       const [showAll, setShowAll] = useState(() => { try { return window.localStorage.getItem(FREE_SHOW_ALL) === '1' } catch { return false } })
       const [showPool, setShowPool] = useState(false)
+      const [modelNotice, setModelNotice] = useState('')
       const [adding, setAdding] = useState(false)
       // 卡片可折叠：记住用户的选择；没选过时，免费池还空着就展开（引导去领），有了就收起
       const [open, setOpenRaw] = useState(() => { try { const v = window.localStorage.getItem(FREE_OPEN); return v === '1' ? true : v === '0' ? false : null } catch { return null } })
@@ -771,9 +772,17 @@ window.__ModuleLoader__.load({
       useEffect(() => { void load() }, [sig, load])
       if (!data) return err ? h('div', { style: S.section }, h('div', { style: S.h }, L('免费额度', 'Free quota')), h('div', { style: { fontSize: 12, color: C.err } }, err)) : null
       const act = async (tag, method, path, body) => {
+        if (busy === 'models') return false
+        setModelNotice('')
         setBusy(tag)
-        try { setData(await api(method, path, body)); setErr('') } catch (e) { setErr(e.hint ? `${e.message}（${e.hint}）` : e.message) }
-        setBusy('')
+        try {
+          setData(await api(method, path, body))
+          setErr('')
+          return true
+        } catch (e) {
+          setErr(e.hint ? `${e.message}（${e.hint}）` : e.message)
+          return false
+        } finally { setBusy('') }
       }
       const sourceOf = (id) => (sources || []).find((s) => s.id === id)
       const fill = (e) => { const s = sourceOf(e.source); if (s) onKey(s) }
@@ -783,6 +792,7 @@ window.__ModuleLoader__.load({
         void act(e.id, 'POST', '/free/optin', { source: e.source, capTokens: Number(String(v).replace(/[,\s_]/g, '')) })
       }
       const sum = data.summary
+      const memberCount = data.members?.length ?? sum.poolModels.auto
       const list = showAll ? data.entries : data.entries.filter((e) => e.status !== 'connected' || e.kind === 'api')
       const statusTag = (e) => {
         const color = { connected: C.ok, cooling: C.warn, optin: C.warn, capped: C.err, missing: C.faint, confirm: C.warn, spent: C.err, checkin: C.warn, stale: C.err, suspect: C.err }[e.status]
@@ -822,8 +832,14 @@ window.__ModuleLoader__.load({
         if (e.status === 'cooling') out.push(h('button', { key: 'retry', type: 'button', style: S.btn, disabled: busy === e.id, onClick: () => void act(e.id, 'POST', '/free/cooldown/clear', { source: e.source }) }, L('现在再试', 'Retry now')))
         return out
       }
-      const excluded = data.config.exclude || []
-      const expanded = open == null ? !sum.poolModels.auto : open
+      const toggleModels = async (aliases, on) => {
+        if (open == null) setOpenRaw(true) // 空池首次加模型后仍留在管理列表
+        const saved = await act('models', 'POST', '/free/model', aliases.length === 1 ? { alias: aliases[0], on } : { aliases, on })
+        if (saved) setModelNotice(on ? L(`已添加 ${aliases.length} 个模型`, `Added ${aliases.length} to the pool`) : L(`已移出 ${aliases.length} 个模型`, `Removed ${aliases.length} from the pool`))
+        return saved
+      }
+      const flagged = (data.userAdded || []).filter((u) => u.warning)
+      const expanded = open == null ? !memberCount : open
       const alerts = data.alerts || []
       const fresh = data.discoveries.length
       return h('div', { style: S.section },
@@ -843,14 +859,15 @@ window.__ModuleLoader__.load({
           L('一把 key 用上各家官方 API 的免费额度：在 dsh 的模型列表里选 ', 'One key for the free quotas of official APIs: in the dsh model list pick '),
           h(PoolPill, null),
           L(' 分组里的模型（其他软件用 free/auto、free/smart、free/fast）。每天、每月重置的和快过期的先用，一家限流或用完就冷却到它重置、换下一家。用完会扣钱的额度默认不进池，要你设上限才放进来。只签到的积分在上面的签到卡片里。', ' group (other tools use free/auto, free/smart, free/fast). Daily and monthly quotas and soon-to-expire ones go first; a provider that hits its limit cools down until it resets and the next one takes over. Quotas that charge you once used up stay out until you set a cap. Check-in-only credits are in the check-in card above.')) : null,
-        h('div', { style: { ...S.card, padding: '10px 14px', marginBottom: 10, ...(sum.poolModels.auto ? { borderColor: C.accent } : {}) } },
+        h('div', { style: { ...S.card, padding: '10px 14px', marginBottom: 10, border: memberCount ? `1px solid ${C.accent}` : S.card.border } },
           h('div', { style: { fontSize: 13, lineHeight: 1.8 } },
             h(PoolPill, { onClick: () => { setOpen(true); setShowPool(true) }, title: L('看免费池里有哪些模型、先用哪个', 'See which models are in the pool and in what order') }),
             ' ',
-            L(`现有 ${sum.poolModels.auto} 个模型 · 已接入 ${sum.connected} 份额度`, `${sum.poolModels.auto} models · ${sum.connected} quotas connected`),
+            L(`现有 ${memberCount} 个模型 · 已接入 ${sum.connected} 份额度`, `${memberCount} models · ${sum.connected} quotas connected`),
+            memberCount !== sum.poolModels.auto ? h('span', { style: S.meta }, L(` · free/auto 当前尝试 ${sum.poolModels.auto} 个`, ` · ${sum.poolModels.auto} currently in the free/auto order`)) : null,
             sum.missing ? h('span', { style: { color: C.sub } }, L(` · 还有 ${sum.missing} 份可领`, ` · ${sum.missing} more to claim`)) : null,
             h('span', { style: { color: C.sub } }, L(` · 签到 ${sum.checkinConnected}/${sum.checkinConnected + sum.checkinMissing} 家`, ` · check-in ${sum.checkinConnected}/${sum.checkinConnected + sum.checkinMissing}`))),
-          sum.poolModels.auto ? h('div', { style: { ...S.line, marginTop: 4 } },
+          memberCount ? h('div', { style: { ...S.line, marginTop: 4 } },
             h('span', { style: { ...S.meta, ...S.grow } }, L('在 dsh 里：模型列表 → ', 'In dsh: model list → '), h('b', { style: { color: C.accent } }, L('「🆓 免费池」分组', 'the "🆓 Free pool" group')), L('；其他软件的模型名：', '; model names elsewhere: '), h('span', { style: S.mono }, 'free/auto · free/smart · free/fast')),
             h(CopyButton, { get: 'free/auto', label: L('复制 free/auto', 'Copy free/auto') })) : h('div', { style: { fontSize: 12, color: C.warn, marginTop: 4, lineHeight: 1.6 } }, L('免费池还是空的，所以 dsh 的模型列表里还没有 free/auto。领一份官方免费额度、填上 key 就会出现。最省事的是智谱 GLM（Flash 系列免费）、硅基流动、魔搭 ModelScope，点开下面的「各家免费额度」，在「还没领」的里点「去领」再「填 key」。WorkBuddy、Trae 这类积分只能在它们自己的软件里用，不进免费池。', 'The free pool is empty, so free/auto is not in the dsh model list yet. Claim an official free quota and add its key and it appears. The quickest are Zhipu GLM (Flash models are free), SiliconFlow and ModelScope: open "Free quotas by provider" below and use "Claim" then "Add key" on one not claimed yet. Credits from WorkBuddy, Trae and the like only work in their own apps, so they never join the pool.'))),
         spend ? h(SpendLine, { spend }) : null,
@@ -908,20 +925,17 @@ window.__ModuleLoader__.load({
           listOpen ? h('button', { type: 'button', style: { ...S.btn, border: 'none', padding: 0, color: C.sub }, onClick: () => { const v = !showAll; setShowAll(v); try { window.localStorage.setItem(FREE_SHOW_ALL, v ? '1' : '0') } catch { /* 无痕 */ } } }, showAll ? L('▾ 收起已在签的', '▾ Hide check-ins already running') : L('▸ 也显示已在签的', '▸ Also show check-ins already running')) : null,
           h('button', { type: 'button', style: { ...S.btn, border: 'none', padding: 0, color: C.sub }, onClick: () => setShowPool(!showPool) }, showPool ? L('▾ 收起免费池顺序', '▾ Hide pool order') : L('▸ 看免费池顺序', '▸ Show pool order')),
           h('span', { style: { ...S.meta, ...S.grow, textAlign: 'right' } }, L(`目录 ${data.catalogUpdatedAt}`, `Catalog ${data.catalogUpdatedAt}`))),
-        // 你自己加进免费池的（§14.56）：我们不担保，也不替你拿掉；查到收费就在这里和 dsh 右下角提醒
-        (data.userAdded || []).length ? h('div', { style: { ...S.card, marginTop: 8, padding: '8px 14px', ...((data.userAdded || []).some((u) => u.warning) ? { borderColor: C.warn } : {}) } },
-          h('div', { style: { fontSize: 12, fontWeight: 600 } }, L(`你自己加进免费池的（${data.userAdded.length}）`, `Added to the free pool by you (${data.userAdded.length})`)),
-          h('div', { style: { ...S.meta, marginBottom: 4 } }, L('这些是你核对后自己加的，我们没有核实、不担保免费；也不会替你拿掉。能查到实时价格的，查出收费会标出来。', 'You checked and added these yourself. We have not verified them and do not vouch they are free, and we will not take them out for you. Where live prices can be read, a price shows up here.')),
-          data.userAdded.map((u) => h('div', { key: u.alias, style: { ...S.line, minHeight: 22, fontSize: 12 } },
-            h('span', { style: S.grow }, h('b', { style: { fontWeight: 500 } }, u.label), ` · ${u.model}`,
-              u.warning ? h('span', { style: { color: C.warn, marginLeft: 8 } }, u.warning.reason === 'priced'
+        // 价格提醒始终显示，不受管理列表的筛选影响（§14.56）
+        flagged.length ? h('div', { style: { ...S.card, marginTop: 8, padding: '8px 14px', borderColor: C.warn } },
+          h('b', { style: { fontSize: 12 } }, L('你自己加进免费池的模型有价格提醒', 'Price alerts for models you added')),
+          flagged.map((u) => h('div', { key: u.alias, style: { ...S.line, fontSize: 12 } },
+            h('span', { style: { ...S.grow, overflowWrap: 'anywhere' } }, `${u.label} · ${u.model}　`,
+              h('span', { style: { color: C.warn } }, u.warning.reason === 'priced'
                 ? L(`官网价格页显示收费（输入 ${u.warning.input ?? '?'} / 输出 ${u.warning.output ?? '?'} 元每百万 token），${ago(u.warning.at)}查的`, `The pricing page shows a price (input ${u.warning.input ?? '?'} / output ${u.warning.output ?? '?'} CNY per million tokens), checked ${ago(u.warning.at)}`)
-                : L(`官网价格页上找不到它，${ago(u.warning.at)}查的`, `Not on the pricing page, checked ${ago(u.warning.at)}`)) : null),
-            h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px' }, disabled: busy === u.alias, onClick: () => void act(u.alias, 'POST', '/free/model', { alias: u.alias, on: false }) }, L('移出免费池', 'Take out'))))) : null,
-        (data.addable || []).length ? h(AddableList, { items: data.addable, busy, onAdd: (it) => {
-          if (!window.confirm(L(`把「${it.label} · ${it.model}」加进免费池？\n\n我们没有核实它免不免费，这是你自己的判断。请先在官网价格页确认；名字里带 free、flash、lite 不能说明什么。\n加进来后免费池会用它，dsh 里也写「免费」。如果它其实收费，用它会花钱。`, `Add "${it.label} · ${it.model}" to the free pool?\n\nWe have not verified whether it is free; this is your call. Check the official pricing page first; free, flash or lite in a name proves nothing.\nThe free pool will then use it and dsh labels it free. If it is actually paid, using it costs money.`))) return
-          void act(it.alias, 'POST', '/free/model', { alias: it.alias, on: true })
-        } }) : null,
+                : L(`官网价格页上找不到它，${ago(u.warning.at)}查的`, `Not on the pricing page, checked ${ago(u.warning.at)}`))),
+            h('button', { type: 'button', style: S.btn, disabled: !!busy, onClick: () => void toggleModels([u.alias], false) }, L('移出免费池', 'Take out'))))) : null,
+        busy === 'models' || modelNotice ? h('div', { role: 'status', style: { ...S.meta, color: C.ok, marginTop: 8 } }, modelNotice || L('正在更新免费池…', 'Updating the free pool…')) : null,
+        h(PoolManager, { data, sources, busy: !!busy, onToggle: toggleModels }),
         showPool ? h('div', { style: { ...S.card, marginTop: 8, padding: '8px 14px' } },
           h('div', { style: { ...S.meta, marginBottom: 4 } }, L('按这个顺序试：前面的限流或用完了，就换下一个。每一行写着它为什么算免费。', 'Tried in this order; when one is rate limited or used up the next takes over. Each row says why it counts as free.')),
           data.pool.map((p) => h('div', { key: p.tier, style: { padding: '4px 0' } },
@@ -932,8 +946,7 @@ window.__ModuleLoader__.load({
                 h('b', { style: { fontWeight: 500 } }, m.label || m.source), ` · ${m.model || m.alias}`,
                 h('span', { style: { color: C.sub } }, `　${m.why || ''}（${(CYCLE_LABEL[m.cycle] || (() => m.cycle))()}）`),
                 m.charges ? h('span', { style: { color: C.warn } }, L('　会扣钱，有上限', '　charges, capped')) : null),
-              h('button', { type: 'button', title: L('移出免费池', 'Remove from the pool'), style: { ...S.btn, border: 'none', padding: '0 4px', color: C.faint }, onClick: () => void act(m.alias, 'POST', '/free/model', { alias: m.alias, on: false }) }, '✕'))) : h('div', { style: S.meta }, L('（没有）', '(none)')))),
-          excluded.length ? h('div', { style: { ...S.meta, marginTop: 6 } }, L('移出的：', 'Removed: '), excluded.map((a) => h('span', { key: a, style: { marginRight: 8 } }, a, h('button', { type: 'button', style: { ...S.btn, border: 'none', padding: '0 4px', color: C.accent }, onClick: () => void act(a, 'POST', '/free/model', { alias: a, on: true }) }, L('放回', 'Restore'))))) : null) : null) : null,
+              h('button', { type: 'button', title: L('移出免费池', 'Remove from the pool'), style: { ...S.btn, border: 'none', padding: '0 4px', color: C.faint }, disabled: !!busy, onClick: () => void toggleModels([m.alias], false) }, '✕'))) : h('div', { style: S.meta }, L('（没有）', '(none)'))))) : null) : null,
         adding ? h(CustomSourceDialog, { onClose: (saved) => { setAdding(false); if (saved) { void load(); reload() } } }) : null)
     }
 
@@ -1105,23 +1118,119 @@ window.__ModuleLoader__.load({
         open ? h('ol', { style: { margin: '6px 0 0', paddingLeft: 18, fontSize: 12, lineHeight: 1.7, color: C.sub } }, items.map((t, i) => h('li', { key: i }, t))) : null)
     }
 
-    /** 看起来免费、但我们证明不了的模型：给官网链接，用户核对后自己加（§14.37） */
-    /** 自己加模型进免费池（§14.57）：列出已接入来源里还不在池里的模型，不带任何「可能免费」的判断，按名字搜 */
-    function AddableList({ items, busy, onAdd }) {
-      const [open, setOpen] = useState(false)
+    /** 管理用完整成员，不改变下面三档的实际调用顺序。旧后台只有分档列表，按别名合并。 */
+    function PoolManager({ data, sources, busy, onToggle }) {
+      const members = new Map((data.members || data.pool.flatMap((p) => p.models)).map((m) => [m.alias, m]))
+      // 手动添加的即使暂时用不了（如来源已停用），也要能移出
+      for (const u of data.userAdded || []) {
+        const member = members.get(u.alias)
+        members.set(u.alias, { ...member, ...u, manual: true, unavailable: !member })
+      }
+      const addable = new Map((data.addable || []).map((m) => [m.alias, m]))
+      // 已移出的本机模型等不在 key 来源目录里，仍可放回
+      for (const alias of data.config.exclude || []) {
+        const source = alias.split('/')[0]
+        const label = sources.find((s) => s.id === source)?.label || source
+        addable.set(alias, { alias, source, label, model: alias.slice(source.length + 1), ...addable.get(alias), removed: true })
+      }
+      const [adding, setAdding] = useState(!members.size)
+      if (!members.size && !addable.size) return null
+      return h('div', { style: { ...S.card, padding: '10px 14px', marginTop: 8 } },
+        h('div', { style: { ...S.line, flexWrap: 'wrap', marginBottom: 6 } },
+          h('b', { style: { ...S.grow, minWidth: 100, fontSize: 13 } }, L('按来源管理免费池', 'Manage pool by source')),
+          h('div', { style: { ...S.line, flexWrap: 'wrap', gap: 6 } },
+            h('button', { type: 'button', 'aria-pressed': !adding, style: adding ? S.btn : S.btnPrimary, disabled: busy, onClick: () => setAdding(false) }, L(`池内模型（${members.size}）`, `In pool (${members.size})`)),
+            h('button', { type: 'button', 'aria-pressed': adding, style: adding ? S.btnPrimary : S.btn, disabled: busy, onClick: () => setAdding(true) }, L(`自己加模型进免费池（${addable.size}）`, `Add to pool (${addable.size})`)))),
+        h(PoolModelList, { key: String(adding), adding, items: [...(adding ? addable : members).values()], busy, onToggle }))
+    }
+
+    function PoolModelList({ adding, items, busy, onToggle }) {
+      const [sourceId, setSource] = useState('')
       const [q, setQ] = useState('')
-      const shown = items.filter((it) => !q || `${it.label} ${it.model}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 30)
-      return h('div', { style: { ...S.card, padding: '8px 14px', marginTop: 8 } },
-        h('button', { type: 'button', 'aria-expanded': open, onClick: () => setOpen(!open), style: { background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 12, color: C.text, textAlign: 'left', width: '100%' } },
-          `${open ? '▾' : '▸'} `, h('b', null, L('自己加模型进免费池', 'Add a model to the free pool yourself')),
-          h('span', { style: { color: C.sub, marginLeft: 6 } }, L('我们只放查实免费的模型。别的模型你在官网确认免费后，可以自己加进来；我们不担保，也不替你拿掉', 'We only add models proven free. You can add others yourself after checking the official pricing; we do not vouch for them and will not take them out for you'))),
-        open ? h('div', { style: { marginTop: 6 } },
-          h('input', { value: q, onChange: (e) => setQ(e.target.value), placeholder: L(`搜模型名（共 ${items.length} 个）`, `Search models (${items.length})`), style: { ...S.input, width: '100%', boxSizing: 'border-box', marginBottom: 4 } }),
-          shown.map((it) => h('div', { key: it.alias, style: { ...S.line, minHeight: 24, fontSize: 12 } },
-            h('span', { style: S.grow }, h('b', { style: { fontWeight: 500 } }, it.label), ` · ${it.model}`),
-            it.url ? h('a', { href: it.url, target: '_blank', rel: 'noopener noreferrer', style: { ...S.btn, padding: '1px 6px', textDecoration: 'none' } }, L('官网 ↗', 'Site ↗')) : null,
-            h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px' }, disabled: busy === it.alias, onClick: () => onAdd(it) }, L('加进免费池', 'Add')))),
-          items.length > shown.length && !q ? h('div', { style: S.meta }, L('只显示前 30 个，搜名字找其余的', 'Showing 30; search to find the rest')) : null) : null)
+      const [only, setOnly] = useState(false)
+      const [selected, setSelected] = useState(new Set())
+      const [review, setReview] = useState(null)
+      const [limit, setLimit] = useState(50)
+      const filter = (set, value) => { set(value); setSelected(new Set()); setLimit(50) }
+      const special = (it) => adding ? it.removed : it.manual
+      const labels = new Map(items.map((it) => [it.source, it.label || it.source]))
+      // 整家移出或加完以后，下拉框和列表都回到「全部来源」
+      const source = labels.has(sourceId) ? sourceId : ''
+      const terms = q.trim().toLowerCase().split(/\s+/)
+      const groups = new Map()
+      for (const it of items) {
+        if ((source && it.source !== source) || (only && !special(it))) continue
+        const text = `${it.label || ''} ${it.alias}`.toLowerCase()
+        if (!terms.every((term) => text.includes(term))) continue
+        if (!groups.has(it.source)) groups.set(it.source, [])
+        groups.get(it.source).push(it)
+      }
+      const matches = [...groups.values()].flat()
+      const picked = matches.filter((it) => selected.has(it.alias))
+      const all = picked.length > 0 && picked.length === matches.length
+      const flip = (alias) => {
+        const next = new Set(selected)
+        if (next.has(alias)) next.delete(alias)
+        else next.add(alias)
+        setSelected(next)
+      }
+      const apply = async (list) => {
+        setReview(null)
+        const aliases = list.map((it) => it.alias)
+        if (await onToggle(aliases, adding)) {
+          setSelected((prev) => { const next = new Set(prev); for (const alias of aliases) next.delete(alias); return next })
+        }
+      }
+      const row = (it) => h('div', { key: it.alias, style: { ...S.line, fontSize: 12 } },
+        h('label', { style: { ...S.line, ...S.grow, gap: 6, cursor: 'pointer' } },
+          h('input', { type: 'checkbox', 'aria-label': it.alias, checked: selected.has(it.alias), disabled: busy, onChange: () => flip(it.alias) }),
+          h('span', { style: { overflowWrap: 'anywhere' } }, it.model || it.alias,
+            h('span', { style: { color: it.charges || it.warning ? C.warn : C.sub, marginLeft: 8 } },
+              it.removed ? L('已移出', 'Removed') : it.manual ? L('自己添加', 'Added by you') : it.why,
+              it.unavailable ? L(' · 暂不可用', ' · unavailable') : null,
+              it.charges ? L(' · 会扣钱，有上限', ' · charges, capped') : null))),
+        h('button', { type: 'button', style: { ...S.btn, padding: '2px 8px' }, disabled: busy, onClick: () => adding ? setReview([it]) : void apply([it]) },
+          adding ? (it.removed ? L('放回', 'Restore') : L('加进免费池', 'Add')) : L('移出免费池', 'Remove')))
+      let left = limit
+      return h('div', null,
+        h('div', { style: { ...S.meta, lineHeight: 1.6, marginBottom: 8 } }, adding
+          ? L('请先在官网核对每个模型的价格。自己添加的模型可能收费，我们不会自动移出。', 'Check each model’s official pricing first. Models you add may cost money and will not be removed automatically.')
+          : L('这里也列出冷却中和暂未排进调用顺序的模型。移出后可在「自己加模型进免费池」里放回。', 'Includes models on cooldown and outside the current routing order. Restore removed models under “Add to pool”.')),
+        h('div', { style: { ...S.line, flexWrap: 'wrap', gap: 6 } },
+          h('select', { 'aria-label': L('筛选来源', 'Filter by source'), value: source, disabled: busy, style: { ...S.input, maxWidth: '100%' }, onChange: (e) => filter(setSource, e.target.value) },
+            h('option', { value: '' }, L('全部来源', 'All sources')),
+            [...labels].map(([id, label]) => h('option', { key: id, value: id }, label))),
+          h('input', { type: 'search', 'aria-label': L('搜索来源或模型', 'Search sources or models'), placeholder: L('搜索来源或模型', 'Search sources or models'), style: { ...S.input, flex: '1 1 160px' }, value: q, disabled: busy, onChange: (e) => filter(setQ, e.target.value) }),
+          only || items.some(special) ? h('label', { style: { ...S.line, fontSize: 12, gap: 3 } },
+            h('input', { type: 'checkbox', checked: only, disabled: busy, onChange: (e) => filter(setOnly, e.target.checked) }),
+            adding ? L('只看已移出', 'Removed only') : L('只看自己添加的', 'Added by you only')) : null),
+        h('div', { style: { ...S.line, margin: '6px 0', flexWrap: 'wrap' } },
+          h('button', { type: 'button', style: S.btn, disabled: busy || !matches.length, onClick: () => setSelected(new Set(all ? [] : matches.map((it) => it.alias))) },
+            all ? L('取消全选', 'Deselect all') : L('全选筛选结果', 'Select all matches')),
+          h('span', { style: { ...S.meta, ...S.grow }, 'aria-live': 'polite' }, L(`已选 ${picked.length} / ${matches.length}`, `${picked.length} / ${matches.length} selected`)),
+          h('button', { type: 'button', style: { ...S.btnPrimary, opacity: picked.length ? 1 : 0.5 }, disabled: busy || !picked.length, onClick: () => setReview(picked) },
+            adding ? L('批量加入免费池', 'Add selected') : L('批量移出免费池', 'Remove selected'))),
+        h('div', { style: { maxHeight: 320, overflowY: 'auto' } },
+          !matches.length ? h('div', { style: { ...S.meta, padding: '8px 0' } }, L('没有符合条件的模型', 'No matching models')) : null,
+          [...groups].map(([id, list]) => {
+            if (left <= 0) return null
+            const visible = list.slice(0, left)
+            left -= visible.length
+            const { url } = list[0]
+            return h('div', { key: id, style: { borderTop: `1px solid ${C.border}`, padding: '4px 0' } },
+              h('div', { style: { ...S.line, fontSize: 12 } },
+                h('b', null, labels.get(id)), h('span', { style: S.meta }, L(`${list.length} 个模型`, `${list.length} models`)),
+                url ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', style: { color: C.accent } }, L('核对官网 ↗', 'Check source ↗')) : null),
+              visible.map(row))
+          }),
+          matches.length > limit ? h('button', { type: 'button', style: S.btn, onClick: () => setLimit(limit + 50) }, L(`显示更多（还有 ${matches.length - limit} 个）`, `Show more (${matches.length - limit} left)`)) : null),
+        review ? h(Modal, { title: adding ? L(`将 ${review.length} 个模型加入免费池？`, `Add ${review.length} models to the free pool?`) : L(`将 ${review.length} 个模型移出免费池？`, `Remove ${review.length} models from the free pool?`), onClose: () => setReview(null) },
+          adding ? h('p', { style: { ...S.note, color: C.warn } }, L('我们没有核实这些模型是否免费。名字带 free、flash、lite 也可能收费。请逐个核对官网价格，确认后免费池会使用这些模型，调用收费模型会花钱。', 'We have not verified that these models are free. Names like free, flash or lite are no guarantee. Check each official price. The pool will use these models and paid requests will cost you money.')) : null,
+          h('div', { style: { fontSize: 12, lineHeight: 1.8, overflowWrap: 'anywhere', maxHeight: '40vh', overflowY: 'auto' } },
+            review.map((it) => h('div', { key: it.alias }, it.alias))),
+          h('div', { style: { ...S.line, justifyContent: 'flex-end', marginTop: 12 } },
+            h('button', { type: 'button', style: S.btn, onClick: () => setReview(null) }, L('取消', 'Cancel')),
+            h('button', { type: 'button', style: S.btnPrimary, disabled: busy, onClick: () => void apply(review) }, adding ? L('已核对价格，确认加入', 'I checked the prices, add models') : L('确认移出', 'Remove models')))) : null)
     }
 
     /** 手动添加一个 OpenAI 兼容来源（可以勾成免费额度，进免费池） */

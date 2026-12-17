@@ -1794,20 +1794,27 @@ export class Daemon {
             c.optIn = Object.keys(o).length ? o : undefined;
         });
     }
-    /** 把一个模型移出 / 放回免费池（on=true 放回或点名加入） */
-    async freeToggleModel(alias, on) {
-        if (!/^[^/\s]+\/\S+$/.test(alias))
-            throw new DshModelError('bad_model', L(`模型名不对：${alias}`, `Bad model name: ${alias}`));
+    /** 先校验整批，再持锁改一次配置、同步一次。on=true 放回或点名加入。 */
+    async freeToggleModel(model, on) {
+        const aliases = new Set(Array.isArray(model) ? model : [model]);
+        if (!aliases.size)
+            throw new DshModelError('bad_model', L('请至少选择一个模型', 'Select at least one model'));
+        for (const alias of aliases) {
+            if (typeof alias !== 'string' || !/^[^/\s]+\/\S+$/.test(alias))
+                throw new DshModelError('bad_model', L('模型名应为「来源/模型」', 'Expected a model name in source/model form'));
+        }
         await this.updatePoolConfig((c) => {
             const ex = new Set(c.exclude ?? []);
             const inc = new Set(c.include ?? []);
-            if (on) {
-                ex.delete(alias);
-                inc.add(alias);
-            }
-            else {
-                ex.add(alias);
-                inc.delete(alias);
+            for (const alias of aliases) {
+                if (on) {
+                    ex.delete(alias);
+                    inc.add(alias);
+                }
+                else {
+                    ex.add(alias);
+                    inc.delete(alias);
+                }
             }
             c.exclude = ex.size ? [...ex] : undefined;
             c.include = inc.size ? [...inc] : undefined;
@@ -1921,8 +1928,17 @@ export class Daemon {
                 return ok(await this.freeOptIn(String(b.source ?? ''), b.capTokens).then(() => this.freeOverview()));
             if (method === 'POST' && path === '/free/optout')
                 return ok(await this.freeOptOut(String(b.source ?? '')).then(() => this.freeOverview()));
-            if (method === 'POST' && path === '/free/model')
-                return ok(await this.freeToggleModel(String(b.alias ?? ''), b.on !== false).then(() => this.freeOverview()));
+            if (method === 'POST' && path === '/free/model') {
+                if (b.aliases !== undefined) {
+                    if (!Array.isArray(b.aliases) || b.alias !== undefined || typeof b.on !== 'boolean')
+                        return fail(400, 'bad_model', L('批量操作需要模型列表和添加或移除指令', 'A batch requires an aliases array and a boolean on flag'));
+                    await this.freeToggleModel(b.aliases, b.on);
+                }
+                else {
+                    await this.freeToggleModel(typeof b.alias === 'string' ? b.alias : '', b.on !== false);
+                }
+                return ok(await this.freeOverview());
+            }
             if (method === 'POST' && path === '/free/confirm')
                 return ok(await this.freeConfirm(String(b.source ?? ''), b.on !== false).then(() => this.freeOverview()));
             if (method === 'POST' && path === '/free/spent')
