@@ -61,6 +61,11 @@ export function checkinAdvice(itemId, message, relogin) {
         }
         if (id === 'qoder')
             return L('Qoder 个人访问令牌失效：在签到卡片里删掉它再添加一个新的', 'The Qoder access token no longer works: remove it in the check-in card and add a new one');
+        if (id === 'workbuddy-ai') {
+            return itemId.includes(':')
+                ? L('这个 WorkBuddy 国际版签到账号的登录过期：在签到卡片里删掉它再添加一次', 'This WorkBuddy International check-in account has expired: remove it in the check-in card and add it again')
+                : L('WorkBuddy 国际版登录过期：在来源里重新登录 WorkBuddy AI', 'WorkBuddy International sign-in expired: sign in to WorkBuddy AI again under Sources');
+        }
         return itemId.includes(':') ? L('这个 WorkBuddy 签到账号的登录过期：在签到卡片里删掉它再添加一次', 'This WorkBuddy check-in account has expired: remove it in the check-in card and add it again') : L('WorkBuddy 登录过期：在来源里重新登录 WorkBuddy', 'WorkBuddy sign-in expired: sign in to WorkBuddy again under Sources');
     }
     if (/timeout|timed out|fetch failed|network|ECONN/i.test(message))

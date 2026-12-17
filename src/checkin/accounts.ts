@@ -2,7 +2,8 @@
 //
 // 每个签到项一个 id：第一个账号沿用 workbuddy / qoder / trae，多出来的是 <家>:<账号>（如 workbuddy:12345）。
 // - WorkBuddy：主账号就是来源里登录的那个（bridge 的凭据）；多出来的账号只用来签到，
-//   各存一份 $DSH_MODEL_HOME/workbuddy/checkin/<uid>.json（与 dsh-model 自己登录的格式相同，0600），不接模型。
+//   各存一份 $DSH_MODEL_HOME/workbuddy/checkin/<uid>.json（国内版）/ checkin-ai/<uid>.json（国际版），
+//   与 dsh-model 自己登录的格式相同（0600），不接模型。
 // - Qoder：secrets.json 里一组个人访问令牌，各带一个名字（Qoder 的接口不返回账号名）。
 // - Trae：本机装的每个 Trae 都读，按账号（userId）去重，每个账号签一次。
 // - 豆包：secrets.json 里一组 Cookie（用户从浏览器复制或从本机读到），各带一个名字。
@@ -14,7 +15,7 @@ import { bridgeDir } from '../bridge/runtime.js'
 import { WorkBuddyCredentialStore } from '../bridge/workbuddy/auth.js'
 import { atRestKeyProviderFor } from '../bridge/workbuddy/desktop-credential-protection.js'
 import { WorkBuddyUpstreamClient } from '../bridge/workbuddy/upstream.js'
-import { CN_VARIANT } from '../bridge/workbuddy/variants.js'
+import { AI_VARIANT, CN_VARIANT } from '../bridge/workbuddy/variants.js'
 import type { Ctx } from '../context.js'
 import { loadSecrets, updateSecrets, type Secrets } from '../secrets.js'
 import { readJson } from '../util/fs.js'
@@ -27,17 +28,24 @@ export const checkinKind = (id: string): string => id.split(':')[0]!
 
 // —— WorkBuddy 签到账号 ——
 
-export const workbuddyAccountsDir = (home: string) => join(bridgeDir(home), 'checkin')
+/** WorkBuddy 签到账号按产品线分开存：国内版沿用 checkin/，国际版放 checkin-ai/（uid 不串号） */
+export type WorkbuddyCheckinVariant = 'workbuddy' | 'workbuddy-ai'
+
+export const workbuddyAccountsDirFor = (home: string, variant: WorkbuddyCheckinVariant = 'workbuddy') =>
+  join(bridgeDir(home), variant === 'workbuddy-ai' ? 'checkin-ai' : 'checkin')
+
+export const workbuddyAccountsDir = (home: string) => workbuddyAccountsDirFor(home, 'workbuddy')
 
 export interface WorkbuddyAccount {
   uid: string
   nickname?: string
   file: string
+  variant: WorkbuddyCheckinVariant
 }
 
 /** 多出来的 WorkBuddy 签到账号（不含来源里那个主账号） */
-export async function listWorkbuddyAccounts(home: string): Promise<WorkbuddyAccount[]> {
-  const dir = workbuddyAccountsDir(home)
+export async function listWorkbuddyAccounts(home: string, variant: WorkbuddyCheckinVariant = 'workbuddy'): Promise<WorkbuddyAccount[]> {
+  const dir = workbuddyAccountsDirFor(home, variant)
   let names: string[] = []
   try {
     names = (await readdir(dir)).filter((n) => /^[A-Za-z0-9_-]+\.json$/.test(n))
@@ -48,26 +56,27 @@ export async function listWorkbuddyAccounts(home: string): Promise<WorkbuddyAcco
   for (const n of names.sort()) {
     const doc = await readJson<{ credential?: { uid?: string; nickname?: string } }>(join(dir, n))
     const uid = doc?.credential?.uid || n.replace(/\.json$/, '')
-    out.push({ uid, ...(doc?.credential?.nickname ? { nickname: doc.credential.nickname } : {}), file: join(dir, n) })
+    out.push({ uid, ...(doc?.credential?.nickname ? { nickname: doc.credential.nickname } : {}), file: join(dir, n), variant })
   }
   return out
 }
 
 /** 一个签到账号的凭据库：只用它自己的那份文件，不读桌面 App（否则会读到主账号） */
-export function workbuddyAccountStore(home: string, file: string): { store: WorkBuddyCredentialStore; client: WorkBuddyUpstreamClient } {
+export function workbuddyAccountStore(home: string, file: string, variant: WorkbuddyCheckinVariant = 'workbuddy'): { store: WorkBuddyCredentialStore; client: WorkBuddyUpstreamClient } {
+  const v = variant === 'workbuddy-ai' ? AI_VARIANT : CN_VARIANT
   const client = new WorkBuddyUpstreamClient()
   const store = new WorkBuddyCredentialStore({
-    variant: CN_VARIANT,
-    keyProvider: atRestKeyProviderFor(CN_VARIANT),
+    variant: v,
+    keyProvider: atRestKeyProviderFor(v),
     refresh: (credential) => client.refreshToken(credential),
     ownPath: file,
-    desktopPath: join(workbuddyAccountsDir(home), '.no-desktop-credential'),
+    desktopPath: join(workbuddyAccountsDirFor(home, variant), '.no-desktop-credential'),
   })
   return { store, client }
 }
 
-export async function removeWorkbuddyAccount(home: string, uid: string): Promise<boolean> {
-  const acct = (await listWorkbuddyAccounts(home)).find((a) => a.uid === uid)
+export async function removeWorkbuddyAccount(home: string, uid: string, variant: WorkbuddyCheckinVariant = 'workbuddy'): Promise<boolean> {
+  const acct = (await listWorkbuddyAccounts(home, variant)).find((a) => a.uid === uid)
   if (!acct) return false
   await rm(acct.file, { force: true })
   return true

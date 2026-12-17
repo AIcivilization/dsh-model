@@ -26,8 +26,8 @@ import { CookieAccessDenied, findDoubaoLogins, readDoubaoCookie } from '../check
 import { exchangeOfficeAceCode, officeAceClaim, officeAceExpiring, pollOfficeAceCode, refreshOfficeAce, startOfficeAceLogin } from '../checkin/officeace.js';
 import { exportCheckin, importCheckin } from '../checkin/transfer.js';
 import { addManualAccount, codeartsProvider, deleteCustom, extCheckers, extMissing, importCustom, listCustom, manualKinds, removeManualAccount } from '../checkin/ext.js';
-import { accountTag, addDoubao, addOfficeAce, loadOfficeAces, removeOfficeAce, updateOfficeAce, checkinKind, cookieValue, addQoder, listWorkbuddyAccounts, loadDoubaos, loadQoders, removeDoubao, removeQoder, removeWorkbuddyAccount, workbuddyAccountStore, workbuddyAccountsDir } from '../checkin/accounts.js';
-import { CN_VARIANT } from '../bridge/workbuddy/variants.js';
+import { accountTag, addDoubao, addOfficeAce, loadOfficeAces, removeOfficeAce, updateOfficeAce, checkinKind, cookieValue, addQoder, listWorkbuddyAccounts, loadDoubaos, loadQoders, removeDoubao, removeQoder, removeWorkbuddyAccount, workbuddyAccountStore, workbuddyAccountsDirFor } from '../checkin/accounts.js';
+import { AI_VARIANT, CN_VARIANT } from '../bridge/workbuddy/variants.js';
 import { PKG_ROOT, pkgVersion, RUNNING_VERSION } from '../util/pkg.js';
 import { randomBytes } from 'node:crypto';
 import { currentBinary } from '../engine/install.js';
@@ -837,26 +837,39 @@ export class Daemon {
         const home = this.ctx.paths.home;
         // 用户点过「不再签」的账号（§14.60、§14.61）：每一家都能停，最后统一去掉
         const ignored = new Set(((await loadCheckin(home)).ignored ?? []).map((x) => x.key));
-        const extra = await listWorkbuddyAccounts(home);
-        const seen = new Set();
+        const extraCn = await listWorkbuddyAccounts(home, 'workbuddy');
+        const extraAi = await listWorkbuddyAccounts(home, 'workbuddy-ai');
+        const seenCn = new Set();
+        const seenAi = new Set();
         for (const rt of this.runtimes) {
-            if (rt.variant.id !== 'workbuddy')
-                continue; // 国际版没有签到
+            if (rt.variant.id !== 'workbuddy' && rt.variant.id !== 'workbuddy-ai')
+                continue;
+            const isAi = rt.variant.id === 'workbuddy-ai';
             const st = await rt.wbStore.status().catch(() => null);
             if (st?.state !== 'signed-in')
                 continue;
             const uid = (await rt.wbStore.resolve().catch(() => null))?.uid;
             if (uid)
-                seen.add(uid);
+                (isAi ? seenAi : seenCn).add(uid);
+            const extra = isAi ? extraAi : extraCn;
             const tag = extra.length ? `（${accountTag(st.nickname, uid ?? '')}）` : '';
-            out.push({ id: 'workbuddy', label: `${rt.label}${tag}`, relogin: { action: 'source' }, ignoreKey: 'workbuddy', run: async () => rt.wbClient.dailyCheckin(await rt.wbStore.resolve()) });
+            const id = isAi ? 'workbuddy-ai' : 'workbuddy';
+            const label = isAi ? L('WorkBuddy 国际版', 'WorkBuddy International') : rt.label;
+            out.push({ id, label: `${label}${tag}`, relogin: { action: 'source' }, ignoreKey: id, run: async () => rt.wbClient.dailyCheckin(await rt.wbStore.resolve()) });
         }
-        for (const a of extra) {
-            if (seen.has(a.uid))
+        for (const a of extraCn) {
+            if (seenCn.has(a.uid))
                 continue;
-            seen.add(a.uid);
-            const { store, client } = workbuddyAccountStore(home, a.file);
-            out.push({ id: `workbuddy:${a.uid}`, label: `WorkBuddy（${accountTag(a.nickname, a.uid)}）`, relogin: { action: 'workbuddy' }, ignoreKey: `workbuddy:${a.uid}`, run: async () => client.dailyCheckin(await store.resolve()) });
+            seenCn.add(a.uid);
+            const { store, client } = workbuddyAccountStore(home, a.file, 'workbuddy');
+            out.push({ id: `workbuddy:${a.uid}`, label: `WorkBuddy（${accountTag(a.nickname, a.uid)}）`, relogin: { action: 'workbuddy', region: 'cn' }, ignoreKey: `workbuddy:${a.uid}`, run: async () => client.dailyCheckin(await store.resolve()) });
+        }
+        for (const a of extraAi) {
+            if (seenAi.has(a.uid))
+                continue;
+            seenAi.add(a.uid);
+            const { store, client } = workbuddyAccountStore(home, a.file, 'workbuddy-ai');
+            out.push({ id: `workbuddy-ai:${a.uid}`, label: L(`WorkBuddy 国际版（${accountTag(a.nickname, a.uid)}）`, `WorkBuddy International (${accountTag(a.nickname, a.uid)})`), relogin: { action: 'workbuddy', region: 'intl' }, ignoreKey: `workbuddy-ai:${a.uid}`, run: async () => client.dailyCheckin(await store.resolve()) });
         }
         const qoders = await loadQoders(this.ctx);
         qoders.forEach((q, i) => {
@@ -914,7 +927,8 @@ export class Daemon {
         const checkers = await this.checkers();
         const hints = await this.checkinHints();
         const qoders = await loadQoders(this.ctx);
-        const extra = await listWorkbuddyAccounts(this.ctx.paths.home);
+        const extra = await listWorkbuddyAccounts(this.ctx.paths.home, 'workbuddy');
+        const extraAi = await listWorkbuddyAccounts(this.ctx.paths.home, 'workbuddy-ai');
         const ids = new Set(checkers.map((c) => c.id));
         return {
             auto: file.auto !== false,
@@ -935,6 +949,7 @@ export class Daemon {
             qoder: { configured: qoders.length > 0, ...(qoders[0] ? { region: qoders[0].region } : {}) },
             accounts: {
                 workbuddy: extra.map((a) => ({ uid: a.uid, label: `WorkBuddy（${accountTag(a.nickname, a.uid)}）` })),
+                'workbuddy-ai': extraAi.map((a) => ({ uid: a.uid, label: L(`WorkBuddy 国际版（${accountTag(a.nickname, a.uid)}）`, `WorkBuddy International (${accountTag(a.nickname, a.uid)})`) })),
                 qoder: qoders.map((q, i) => ({ id: q.id, label: checkers.find((c) => c.id === (i === 0 ? 'qoder' : `qoder:${q.id}`))?.label ?? q.id, region: q.region })),
                 doubao: (await loadDoubaos(this.ctx)).map((d, i) => ({ id: d.id, label: checkers.find((c) => c.id === (i === 0 ? 'doubao' : `doubao:${d.id}`))?.label ?? d.id })),
                 officeace: (await loadOfficeAces(this.ctx)).map((o, i) => ({ id: o.id, label: checkers.find((c) => c.id === (i === 0 ? 'officeace' : `officeace:${o.id}`))?.label ?? o.id })),
@@ -944,6 +959,7 @@ export class Daemon {
             // 支持、但这台还没设置的（签到卡片里列出来，旁边就是「添加」）
             missing: [
                 ...(checkers.some((c) => checkinKind(c.id) === 'workbuddy') ? [] : [{ id: 'workbuddy', label: L('WorkBuddy 国内版', 'WorkBuddy (China)'), action: 'workbuddy' }]),
+                ...(checkers.some((c) => checkinKind(c.id) === 'workbuddy-ai') ? [] : [{ id: 'workbuddy-ai', label: L('WorkBuddy 国际版', 'WorkBuddy International'), action: 'workbuddy-ai' }]),
                 ...(checkers.some((c) => checkinKind(c.id) === 'qoder') ? [] : [{ id: 'qoder', label: 'Qoder', action: 'qoder' }]),
                 // 本机豆包电脑版 / 浏览器登录着豆包：说出来，点「添加」就能自动读（只看有没有登录，不解密）
                 ...(checkers.some((c) => checkinKind(c.id) === 'doubao') ? [] : [{ id: 'doubao', label: L('豆包', 'Doubao'), action: 'doubao', found: (await findDoubaoLogins().catch(() => [])).map((f) => f.label) }]),
@@ -1166,13 +1182,16 @@ export class Daemon {
         s.abort.signal.addEventListener('abort', () => p.cancelLogin());
         return publicSession(s);
     }
-    /** 加一个 WorkBuddy 签到账号：打开链接授权（同来源登录一样），存成单独一份，只用来签到 */
-    async startWorkbuddyCheckinLogin() {
+    /** 加一个 WorkBuddy 签到账号：打开链接授权（同来源登录一样），存成单独一份，只用来签到。国际版弹国际版授权页 */
+    async startWorkbuddyCheckinLogin(region = 'cn') {
         const all = await loadAll(this.ctx);
         const home = this.ctx.paths.home;
+        const intl = region === 'intl';
+        const variant = intl ? AI_VARIANT : CN_VARIANT;
+        const dir = workbuddyAccountsDirFor(home, intl ? 'workbuddy-ai' : 'workbuddy');
         const s = {
             id: `wbc-${randomBytes(8).toString('hex')}`,
-            source: 'workbuddy-checkin',
+            source: intl ? 'workbuddy-ai-checkin' : 'workbuddy-checkin',
             kind: 'link',
             status: 'pending',
             needsPaste: false,
@@ -1181,21 +1200,23 @@ export class Daemon {
             abort: new AbortController(),
         };
         this.sessions.set(s.id, s);
-        const tmp = join(workbuddyAccountsDir(home), `.pending-${s.id}.json`);
+        const tmp = join(dir, `.pending-${s.id}.json`);
         let urlReady;
         const ready = new Promise((r) => (urlReady = r));
-        void workbuddyLogin(CN_VARIANT, home, { proxy: all.config.proxy, owner: this.ctx.owner, signal: s.abort.signal, file: tmp, onUrl: (url) => { s.url = url; urlReady(); } })
+        void workbuddyLogin(variant, home, { proxy: all.config.proxy, owner: this.ctx.owner, signal: s.abort.signal, file: tmp, onUrl: (url) => { s.url = url; urlReady(); } })
             .then(async (cred) => {
             const uid = cred.uid || randomBytes(4).toString('hex');
-            const primary = this.runtimes.find((r) => r.variant.id === 'workbuddy');
+            const primary = this.runtimes.find((r) => r.variant.id === variant.id);
             const primaryUid = primary ? (await primary.wbStore.resolve().catch(() => null))?.uid : undefined;
             if (primaryUid && primaryUid === uid) {
                 await rm(tmp, { force: true });
                 s.status = 'error';
-                s.error = L('这个账号就是来源里登录的 WorkBuddy，已经在签到了。请在浏览器里换另一个账号授权', 'This is the WorkBuddy account already signed in under Sources, so it is checked in already. Authorise a different account');
+                s.error = intl
+                    ? L('这个账号就是来源里登录的 WorkBuddy 国际版，已经在签到了。请在浏览器里换另一个账号授权', 'This is the WorkBuddy International account already signed in under Sources, so it is checked in already. Authorise a different account')
+                    : L('这个账号就是来源里登录的 WorkBuddy，已经在签到了。请在浏览器里换另一个账号授权', 'This is the WorkBuddy account already signed in under Sources, so it is checked in already. Authorise a different account');
                 return;
             }
-            await rename(tmp, join(workbuddyAccountsDir(home), `${uid.replace(/[^A-Za-z0-9_-]/g, '_')}.json`));
+            await rename(tmp, join(dir, `${uid.replace(/[^A-Za-z0-9_-]/g, '_')}.json`));
             s.status = 'ok';
             void this.checkinNow(false).catch(() => { });
         })
@@ -2063,7 +2084,9 @@ export class Daemon {
                 return ok(await this.checkinStatus());
             }
             if (method === 'POST' && path === '/checkin/workbuddy')
-                return ok({ login: await this.startWorkbuddyCheckinLogin() });
+                return ok({ login: await this.startWorkbuddyCheckinLogin('cn') });
+            if (method === 'POST' && path === '/checkin/workbuddy-ai')
+                return ok({ login: await this.startWorkbuddyCheckinLogin('intl') });
             if (method === 'POST' && path === '/checkin/officeace')
                 return ok({ login: await this.startOfficeAceCheckinLogin() });
             if (method === 'POST' && path === '/checkin/codearts')
@@ -2125,8 +2148,8 @@ export class Daemon {
                     throw new DshModelError('no_account', L('没有这个签到账号', 'No such check-in account'));
                 return ok(await this.checkinStatus());
             }
-            if (method === 'DELETE' && seg[0] === 'checkin' && seg[1] === 'workbuddy' && seg[2]) {
-                if (!(await removeWorkbuddyAccount(this.ctx.paths.home, seg[2])))
+            if (method === 'DELETE' && seg[0] === 'checkin' && (seg[1] === 'workbuddy' || seg[1] === 'workbuddy-ai') && seg[2]) {
+                if (!(await removeWorkbuddyAccount(this.ctx.paths.home, seg[2], seg[1] === 'workbuddy-ai' ? 'workbuddy-ai' : 'workbuddy')))
                     throw new DshModelError('no_account', L('没有这个签到账号', 'No such check-in account'));
                 return ok(await this.checkinStatus());
             }

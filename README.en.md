@@ -41,6 +41,7 @@ English · [中文](README.md)
 | **Trae** | Detected automatically if Trae (desktop or the Trae CLI) is installed and signed in; nothing to do, so a VPS with the Trae CLI checks in too | Check-in credits (200 a day in testing) |
 | **Qoder** | Paste a personal access token once (China or international) | That day's check-in credits |
 | **WorkBuddy (China)** | Sign in once (several accounts are fine) | Check-in credits |
+| **WorkBuddy International** | Sign in once (opens the international authorization page; several accounts are fine) | Check-in credits |
 | **Doubao** (experimental) | On Mac / Windows click "Read from this computer" to use the account signed in to the Doubao app or a browser; or paste the cookie by hand (personal accounts only) | Daily trial credits |
 | **OfficeAce** (Huawei Cloud, experimental) | Click "+ Add OfficeAce" and sign in to Huawei Cloud in the browser (works on a VPS too) | Daily points |
 | **MiniMax Code** | Detected automatically if installed and signed in | Check-in credits (400 a day) |
@@ -57,7 +58,7 @@ English · [中文](README.md)
 - **Expired sign-ins are fixed in place**: a failed item has "Open Trae to sign in" (or the matching sign-in / paste-credentials button) and "Check in again" right next to it; for Trae it says which Trae app on this computer holds the expired sign-in. Any item can be stopped with "Stop" (no check-in offered, an old account, anything), and restored under Details.
 - **What else this machine can do**: the card lists the supported products not set up here yet, each with "+ Add".
 - **Move it to an always-on VPS**: "Copy check-in accounts to another machine" gives an encrypted text and a code to import on the VPS page (Qoder and Doubao; sign in to WorkBuddy and OfficeAce on the VPS itself, and Trae stays on the computer that has Trae).
-- **Several accounts**: each product can have more than one. In the check-in card's Details: "+ Add a WorkBuddy account" (approve through a link) and "+ Add another Qoder account"; several Trae installs are checked in once per account automatically.
+- **Several accounts**: each product can have more than one. In the check-in card's Details: "+ Add a WorkBuddy account" (approve through a link), "+ Add a WorkBuddy International account" (opens the international authorization page) and "+ Add another Qoder account"; several Trae installs are checked in once per account automatically.
 - **Paste credentials, check in from a VPS**: Lingxi, DuMate, AStudio, CodeArts, Raccoon, TeleAgent and your custom services take a pasted Cookie / token under "+ Paste check-in credentials" (several accounts each), so the app does not have to be on that machine.
 - **Check-in only, credits untouched**: they stay on your account for use in each product's own app. Command line: `dsh-model checkin`.
 
