@@ -17,6 +17,28 @@ describe('check-in re-login', () => {
     expect(checkinAdvice('trae', traeMsg, { action: 'cli', command: 'trae-cli' })).toContain('trae-cli')
   })
 
+  it('offers a re-login for expired MiniMax and Raccoon tokens (§14.60)', () => {
+    // 小浣熊 xhx_token 到期的话里是「到期」不是「过期」
+    const xhx = '小浣熊的 xhx_token 已到期（签发起 30 天有效）'
+    expect(isAuthFailure(xhx)).toBe(true)
+    expect(checkinAdvice('xiaohuanxiong', xhx, { action: 'manual', kind: 'xiaohuanxiong' })).toMatch(/重新登录/)
+    const mm = 'refresh token 已经失效，需要重新登录 MiniMax Code'
+    expect(isAuthFailure(mm)).toBe(true)
+    expect(checkinAdvice('minimax', mm, { action: 'minimax' })).toMatch(/重新登录/)
+    expect(checkinAdvice('minimax', mm, { action: 'minimax' })).toMatch(/设备码/)
+  })
+
+  it('offers re-login for the remaining providers too (CodeArts, local apps, custom services, WorkBuddy source)', () => {
+    expect(checkinAdvice('codearts', 'CodeArts：华为云临时凭据已失效', { action: 'codearts' })).toMatch(/重新登录/)
+    expect(checkinAdvice('lingxi', 'HTTP 401', { action: 'app', app: 'WPS 灵犀' })).toContain('打开 WPS 灵犀 重新登录')
+    expect(checkinAdvice('lingxi', 'HTTP 401', { action: 'app', app: 'WPS 灵犀', openable: false })).toContain('打开「WPS 灵犀」')
+    expect(checkinAdvice('dumate', '登录凭证已过期', { action: 'app', app: 'DuMate' })).toMatch(/重新登录/)
+    expect(checkinAdvice('astudio', 'HTTP 401', { action: 'app', app: 'AStudio' })).toMatch(/重新登录/)
+    expect(checkinAdvice('mySite', 'HTTP 401', { action: 'manual', kind: 'mySite' })).toMatch(/重新登录/)
+    expect(checkinAdvice('workbuddy', 'HTTP 401', { action: 'source' })).toMatch(/重新登录/)
+    expect(checkinAdvice('workbuddy-ai', 'HTTP 401', { action: 'source' })).toMatch(/重新登录/)
+  })
+
   it('opens apps only where supported', async () => {
     expect(canOpenApps('darwin')).toBe(true)
     expect(canOpenApps('linux')).toBe(false)

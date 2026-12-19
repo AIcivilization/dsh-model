@@ -37,6 +37,12 @@ export const MANUAL_FIELDS = {
     codearts: { label: () => L('华为 CodeArts', 'Huawei CodeArts'), how: () => L('华为云的临时访问密钥（AK/SK，可带 security token）。在本机用「登录」更省事；VPS 上可以填别处登录后拿到的这几项', 'Huawei Cloud temporary access keys (AK/SK, optionally a security token). Signing in is easier on this computer; on a VPS paste the keys from a sign-in elsewhere'), fields: [{ key: 'access_key_id', label: 'access_key_id' }, { key: 'secret_access_key', label: 'secret_access_key' }, { key: 'security_token', label: 'security_token', optional: true }] },
     lobsterai: { label: () => L('有道 LobsterAI', 'Youdao LobsterAI'), how: () => L('本机装了 LobsterAI 桌面端并登录着会自动读，不用填；要加别的号，在签到卡片里点「登录有道 LobsterAI」最省事。也可以手动填：accessToken（30 天有效）和 refreshToken（180 天有效，可自动续期），来自桌面端 lobsterai.sqlite 的 auth_tokens 或别处登录后的令牌', 'If the LobsterAI desktop app is installed and signed in here it is read automatically, nothing to fill in. To add another account, "Sign in to Youdao LobsterAI" in the check-in card is easiest. You can also paste accessToken (valid 30 days) and refreshToken (valid 180 days, renews automatically) from the desktop app\'s lobsterai.sqlite auth_tokens or a sign-in elsewhere'), fields: [{ key: 'accessToken', label: 'accessToken' }, { key: 'refreshToken', label: 'refreshToken', optional: true }] },
 };
+let minimax;
+/** MiniMax 的设备码登录要跨两次请求（开始 → 轮询），所以用同一个实例 */
+export function minimaxProvider(log = () => { }) {
+    minimax ??= createMinimaxProvider({ log });
+    return minimax;
+}
 let codearts;
 /** CodeArts 的登录要跨两次请求（开始 → 等回调），所以用同一个实例 */
 export function codeartsProvider(log = () => { }) {
@@ -52,7 +58,7 @@ export function lobsteraiProvider(log = () => { }) {
 async function providers(log) {
     // JS 里推断出的签名是 log: () => void，这里按实际用法（带一条消息）传
     const opts = { log };
-    const list = [createMinimaxProvider(opts), createLingxiProvider(opts), createDumateProvider(opts), createAstudioProvider(opts), codeartsProvider(log), createXiaohuanxiongProvider(opts), createTeleAgentProvider(opts), lobsteraiProvider(log)];
+    const list = [minimaxProvider(log), createLingxiProvider(opts), createDumateProvider(opts), createAstudioProvider(opts), codeartsProvider(log), createXiaohuanxiongProvider(opts), createTeleAgentProvider(opts), lobsteraiProvider(log)];
     for (const def of await customServices())
         list.push(createCustomProvider(def, opts));
     return list;
@@ -81,8 +87,23 @@ export async function extCheckers(log = () => { }, ignored = new Set()) {
             continue;
         if (ignored.has(p.id))
             continue;
-        // 只能手动填凭据的（TeleAgent、小浣熊）：登录过期就重新填一份（§14.60）
-        const relogin = p.id === 'teleagent' || p.id === 'xiaohuanxiong' ? { relogin: { action: 'manual', kind: p.id } } : p.id === 'lobsterai' ? { relogin: { action: 'lobsterai' } } : {};
+        // 登录过期怎么重新登录（§14.60）：MiniMax 走设备码；CodeArts 走浏览器授权；LobsterAI 走浏览器授权；
+        // 本机 App 读凭据的（灵犀、DuMate、AStudio）打开对应 App 重新登录；只能手动填凭据的（TeleAgent、小浣熊、自定义服务）重新填一份
+        const appOf = { lingxi: 'WPS 灵犀', dumate: 'DuMate', astudio: 'AStudio' };
+        const appName = appOf[p.id];
+        const relogin = p.id === 'minimax'
+            ? { relogin: { action: 'minimax' } }
+            : p.id === 'codearts'
+                ? { relogin: { action: 'codearts' } }
+                : p.id === 'teleagent' || p.id === 'xiaohuanxiong'
+                    ? { relogin: { action: 'manual', kind: p.id } }
+                    : p.id === 'lobsterai'
+                        ? { relogin: { action: 'lobsterai' } }
+                        : appName
+                            ? { relogin: { action: 'app', app: appName } }
+                            : custom
+                                ? { relogin: { action: 'manual', kind: p.id } }
+                                : {};
         out.push({ id: p.id, label: kind ? kind.label() : (custom.name || custom.short || p.id), ...relogin, ignoreKey: p.id, run: async () => mapExtResult(await p.run({ trigger: 'auto' })) });
     }
     return out;
@@ -90,6 +111,8 @@ export async function extCheckers(log = () => { }, ignored = new Set()) {
 /** 这台没登录的：签到卡片里说明怎么加 */
 export function extMissing(have) {
     return EXT_KINDS.filter((k) => !have.has(k.id)).map((k) => {
+        if (k.id === 'minimax')
+            return { id: k.id, label: k.label(), action: 'minimax', reason: L('这台没装 MiniMax Code 或没登录：可以点「+ 添加」用设备码登录一次（也会写回 MiniMax Code）', 'MiniMax Code is not installed or signed in here: click "+ Add" to sign in once with a device code (it is also saved back to MiniMax Code)') };
         if (k.id === 'xiaohuanxiong')
             return { id: k.id, label: k.label(), action: 'manual', reason: L('填浏览器里的登录（Cookie 里的 xhx_token，30 天有效），之后每天自动登录，让当天积分攒 7 天', 'paste the browser sign-in (the xhx_token cookie, valid 30 days); it signs in every day so the daily credits last 7 days') };
         if (k.id === 'teleagent')
@@ -138,7 +161,7 @@ export async function manualKinds() {
     return out;
 }
 /** 加一个手动账号：必填字段要齐 */
-export async function addManualAccount(kind, fields, name) {
+export async function addManualAccount(kind, fields, name, id) {
     const kinds = await manualKinds();
     const k = kinds.find((x) => x.id === kind);
     if (!k)
@@ -151,7 +174,7 @@ export async function addManualAccount(kind, fields, name) {
         if (v)
             entry[f.key] = v;
     }
-    await addAccount(kind, { ...entry, ...(name?.trim() ? { name: name.trim().slice(0, 24) } : {}) });
+    await addAccount(kind, { ...entry, ...(name?.trim() ? { name: name.trim().slice(0, 24) } : {}), ...(id ? { id } : {}) });
 }
 export async function removeManualAccount(kind, id) {
     return removeAccount(kind, id);

@@ -1273,6 +1273,8 @@ GitHub issue #4（目录体检机器人，`scripts/probe-catalog.mjs`）报硅�
 - **Trae 的建议说清楚是哪个 App**：同一台电脑可能装了几个 Trae，过期的常是没在用的那个。建议里写「这个账号是从本机『TRAE SOLO CN』读到的」，并说明在那里登录你现在用的账号也行（同一个账号会去重，旧的就不再签）。原报错里那句「令牌可能过期，请重新登录 Trae」去掉，避免和建议重复。
 - **卸载了的 Trae 留下的旧登录不再签**：macOS 上，读到登录的桌面 App 已经不在 `/Applications`、`~/Applications` 里、而且令牌过期了的，不算签到账号（再也续不上，只会天天失败）。App 不在了也不给「打开」按钮。其他系统不知道装没装，照旧。
 - **CLI / 令牌文件说出是哪个文件**：从 `~/.trae-cn/trae-jwt-token` 这类文件读到的，建议里写出文件路径，让用户认出是哪个账号。实测这台机器：这个文件是前一天新写的、还没到 exp，接口仍回 code 1001，所以「过期」不一定是到期，也可能是那边吊销了；重新登录或换成现在用的账号都能解决。
+- **所有签到项都登记了重新登录**（2026-12-19）：CodeArts 用已有浏览器登录（`relogin: codearts`）；灵犀 / DuMate / AStudio 打开对应 App 重新登录（`relogin: app`，这几个不做 Trae 那种「装没装」检查，打不开会提示自己开）；自定义签到服务按手动凭据重填（`relogin: manual, kind: <id>`）；WorkBuddy 主账号（`relogin: source`）在失败项旁直接「重新登录」——新增 `POST /sources/<id>/login` 重开一次来源授权（和来源卡片点登录同一条 `startLogin`），不用再自己滚到「来源」里找。
+- **MiniMax 设备码登录、小浣熊「到期」也认**（2026-12-19）：MiniMax 过期时失败项旁给「重新登录」，`POST /checkin/minimax` 走和 App 同一条 OAuth 设备码链路（`loginStart` → 弹窗显示验证链接和 userCode → `loginWait` 轮询，新凭据写回 MiniMax Code 的 auth 目录，登好自动补签）；这台没装 MiniMax 时「这台还能签」里也给「+ 添加」走设备码登录。小浣熊的 xhx_token 过期文案是「已到期」不是「过期」，`isAuthFailure` 之前没认，所以失败项旁不出现重新登录按钮；现在认「到期」。小浣熊 / TeleAgent 的「重新登录」按钮改叫「重新登录」，弹窗里只有一个账号时直接替换它（`POST /checkin/manual/<服务>` 可带 `id`），不留下旧的过期凭据。
 - **不再签这个账号**：本机自动读到、卡片里没有「删除」的账号（Trae 的每个账号、MiniMax 这类本机 App 的登录）失败时，旁边多一个「不再签这个账号」（先确认）。记在 `checkin.json` 的 `ignored`（`{ key, label }`）：Trae 的 key 是 `trae:<账号 id 或来源>`，不随排序变；本机 App 是它的 id。`POST /checkin/ignore { id }` 停掉（key 由守护进程按签到项定），`{ key }` 恢复。停掉的先从 Trae 账号里去掉再排 id，剩下的第一个照旧叫 `trae`；也不再出现在「这台还能签」里。详情里有一行「不再签：… 恢复」。自己加的账号（Qoder、豆包、WorkBuddy 签到账号、OfficeAce、手动凭据）照旧在签到账号里删除。
 - 不新增出网地址。
 

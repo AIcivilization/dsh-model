@@ -26,7 +26,7 @@ import { DoubaoAuthError, doubaoCheckin, doubaoStatus, normalizeCookie } from '.
 import { CookieAccessDenied, findDoubaoLogins, readDoubaoCookie } from '../checkin/browser-cookies.js'
 import { exchangeOfficeAceCode, officeAceClaim, officeAceExpiring, pollOfficeAceCode, refreshOfficeAce, startOfficeAceLogin } from '../checkin/officeace.js'
 import { exportCheckin, importCheckin } from '../checkin/transfer.js'
-import { addManualAccount, codeartsProvider, deleteCustom, extCheckers, extMissing, importCustom, listCustom, lobsteraiProvider, manualKinds, removeManualAccount } from '../checkin/ext.js'
+import { addManualAccount, codeartsProvider, deleteCustom, extCheckers, extMissing, importCustom, listCustom, lobsteraiProvider, manualKinds, minimaxProvider, removeManualAccount } from '../checkin/ext.js'
 import { accountTag, addDoubao, addOfficeAce, loadOfficeAces, removeOfficeAce, updateOfficeAce, checkinKind, cookieValue, addQoder, listWorkbuddyAccounts, loadDoubaos, loadQoders, removeDoubao, removeQoder, removeWorkbuddyAccount, workbuddyAccountStore, workbuddyAccountsDirFor } from '../checkin/accounts.js'
 import { AI_VARIANT, CN_VARIANT } from '../bridge/workbuddy/variants.js'
 import { PKG_ROOT, pkgVersion, RUNNING_VERSION } from '../util/pkg.js'
@@ -951,7 +951,7 @@ export class Daemon {
     return out.filter((c) => !c.ignoreKey || !ignored.has(c.ignoreKey))
   }
 
-  async checkinStatus(): Promise<{ auto: boolean; date: string; results: (CheckinItem & { advice?: string; relogin?: CheckinRelogin & { openable?: boolean } })[]; available: { id: CheckinId; label: string; ignorable?: boolean }[]; ignored: { key: string; label: string }[]; qoder: { configured: boolean; region?: string }; accounts: { workbuddy: { uid: string; label: string }[]; 'workbuddy-ai': { uid: string; label: string }[]; qoder: { id: string; label: string; region: string }[]; doubao: { id: string; label: string }[]; officeace: { id: string; label: string }[] }; missing: { id: string; label: string; action?: 'workbuddy' | 'workbuddy-ai' | 'qoder' | 'doubao' | 'officeace' | 'manual' | 'codearts' | 'lobsterai'; reason?: string; found?: string[] }[]; localRead: 'mac' | 'win' | null }> {
+  async checkinStatus(): Promise<{ auto: boolean; date: string; results: (CheckinItem & { advice?: string; relogin?: CheckinRelogin & { openable?: boolean } })[]; available: { id: CheckinId; label: string; ignorable?: boolean }[]; ignored: { key: string; label: string }[]; qoder: { configured: boolean; region?: string }; accounts: { workbuddy: { uid: string; label: string }[]; 'workbuddy-ai': { uid: string; label: string }[]; qoder: { id: string; label: string; region: string }[]; doubao: { id: string; label: string }[]; officeace: { id: string; label: string }[] }; missing: { id: string; label: string; action?: 'workbuddy' | 'workbuddy-ai' | 'qoder' | 'doubao' | 'officeace' | 'manual' | 'codearts' | 'lobsterai' | 'minimax'; reason?: string; found?: string[] }[]; localRead: 'mac' | 'win' | null }> {
     const file = await loadCheckin(this.ctx.paths.home)
     const checkers = await this.checkers()
     const hints = await this.checkinHints()
@@ -967,8 +967,8 @@ export class Daemon {
       results: await Promise.all(todayResults(file).filter((r) => ids.has(r.id)).map(async (r) => {
         if (r.state !== 'failed') return r
         const found = checkers.find((c) => c.id === r.id)?.relogin
-        // 「打开 App」按钮：能替用户打开（macOS / Windows）、而且这个 App 还装着才给
-        const relogin = found?.action === 'app' ? { ...found, openable: canOpenApps() && (await traeAppInstalled(found.app)) !== false } : found
+        // 「打开 App」按钮：能替用户打开（macOS / Windows）才给；Trae 还要求这个 App 确实装着（卸载后留下的旧登录不给按钮）
+        const relogin = found?.action === 'app' ? { ...found, openable: canOpenApps() && (r.id.startsWith('trae') ? (await traeAppInstalled(found.app)) !== false : true) } : found
         const auth = relogin && isAuthFailure(r.message ?? '')
         return { ...r, advice: checkinAdvice(r.id, r.message ?? '', relogin), ...(auth ? { relogin } : {}) }
       })),
@@ -1183,6 +1183,47 @@ export class Daemon {
       status: 'pending',
       needsPaste: false,
       url: start.verificationUri,
+      startedAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + start.expiresInSec * 1000).toISOString(),
+      abort: new AbortController(),
+    }
+    this.sessions.set(s.id, s)
+    void p
+      .loginWait({ timeoutMs: start.expiresInSec * 1000 })
+      .then(() => {
+        s.status = 'ok'
+        void this.checkinNow(false).catch(() => {})
+      })
+      .catch((error: unknown) => {
+        if (s.status === 'pending') {
+          s.status = 'error'
+          s.error = String((error as Error).message ?? error)
+        }
+      })
+    s.abort!.signal.addEventListener('abort', () => p.cancelLogin())
+    return publicSession(s)
+  }
+
+  /**
+   * MiniMax Code 签到：设备码登录（和 App 里「登录」同一条 OAuth 链路）。
+   * 浏览器打开验证链接 / 输入 userCode，授权完成后新凭据写回 MiniMax Code 的 auth 目录，下次签到自动用上。
+   */
+  async startMinimaxLogin(): Promise<LoginSession> {
+    // 同一家只留一个进行中的登录：旧的先取消，免得旧会话的取消把新会话一起关了
+    for (const old of this.sessions.values()) if (old.source === 'minimax-checkin' && old.status === 'pending') this.cancelSession(old.id)
+    const p = minimaxProvider(log_)
+    p.cancelLogin()
+    const start = (await p.loginStart().catch((error: unknown) => {
+      throw new DshModelError('login_failed', String((error as Error).message ?? error))
+    })) as { verificationUri: string; verificationUriComplete?: string; userCode: string; expiresInSec: number }
+    const s: SessionInternal = {
+      id: `mm-${randomBytes(8).toString('hex')}`,
+      source: 'minimax-checkin',
+      kind: 'device',
+      status: 'pending',
+      needsPaste: false,
+      url: start.verificationUriComplete || start.verificationUri,
+      userCode: start.userCode,
       startedAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + start.expiresInSec * 1000).toISOString(),
       abort: new AbortController(),
@@ -2035,6 +2076,8 @@ export class Daemon {
       if (seg[0] === 'combos' && seg[1] && method === 'DELETE') return ok(await this.deleteCombo(seg[1]).then(() => ({ deleted: true })))
       if (seg[0] === 'sources' && seg[1] && method === 'POST') {
         if (seg[2] === 'enable') return ok(await this.enable(seg[1], { acceptRisk: b.acceptRisk === true }))
+        // 签到登录过期时就地重新登录（和来源里点登录一样）
+        if (seg[2] === 'login') return ok({ login: await this.startLogin(mustSource(seg[1])) })
         if (seg[2] === 'disable') return ok(await this.disable(seg[1]).then(() => ({ enabled: false })))
         if (seg[2] === 'logout') return ok(await this.logout(seg[1]).then(() => ({ loggedIn: false })))
         if (seg[2] === 'base') return ok(await this.setLocalSourceBase(seg[1], b.base))
@@ -2104,12 +2147,13 @@ export class Daemon {
       if (method === 'POST' && path === '/checkin/workbuddy-ai') return ok({ login: await this.startWorkbuddyCheckinLogin('intl') })
       if (method === 'POST' && path === '/checkin/officeace') return ok({ login: await this.startOfficeAceCheckinLogin() })
       if (method === 'POST' && path === '/checkin/codearts') return ok({ login: await this.startCodeArtsLogin() })
+      if (method === 'POST' && path === '/checkin/minimax') return ok({ login: await this.startMinimaxLogin() })
       if (method === 'POST' && path === '/checkin/lobsterai') return ok({ login: await this.startLobsteraiLogin() })
       // 手动填的签到凭据（多账号）与自定义签到服务（设计 §14.30）
       if (method === 'GET' && path === '/checkin/manual') return ok(await manualKinds())
       if (method === 'POST' && seg[0] === 'checkin' && seg[1] === 'manual' && seg[2] && !seg[3]) {
         try {
-          await addManualAccount(seg[2], (b.fields ?? {}) as Record<string, unknown>, typeof b.name === 'string' ? b.name : undefined)
+          await addManualAccount(seg[2], (b.fields ?? {}) as Record<string, unknown>, typeof b.name === 'string' ? b.name : undefined, typeof b.id === 'string' && b.id ? b.id : undefined)
         } catch (error) {
           throw new DshModelError('invalid_key', String((error as Error).message ?? error))
         }

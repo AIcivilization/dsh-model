@@ -44,12 +44,12 @@ English · [中文](README.md)
 | **WorkBuddy International** | Sign in once (opens the international authorization page; several accounts are fine) | Check-in credits |
 | **Doubao** (experimental) | On Mac / Windows click "Read from this computer" to use the account signed in to the Doubao app or a browser; or paste the cookie by hand (personal accounts only) | Daily trial credits |
 | **OfficeAce** (Huawei Cloud, experimental) | Click "+ Add OfficeAce" and sign in to Huawei Cloud in the browser (works on a VPS too) | Daily points |
-| **MiniMax Code** | Detected automatically if installed and signed in | Check-in credits (400 a day) |
+| **MiniMax Code** | Detected automatically if installed and signed in; when the sign-in expires or the app is not installed, click "Sign in again" / "+ Sign in to MiniMax Code" in the check-in card to sign in with a device code in a browser (also saved back to MiniMax Code) | Check-in credits (400 a day) |
 | **WPS Lingxi** | Detected automatically if installed and signed in (Node ≥ 22.5) | Points (100 a day, 200 from day 7) |
 | **Baidu DuMate** | Detected automatically if installed and signed in | Check-in credits |
 | **AStudio** | Detected automatically if installed and signed in | Daily sign-in credits |
 | **Huawei CodeArts** | Click "+ Sign in to Huawei CodeArts" and sign in in the browser (the browser must be on this computer); paste AK/SK on a VPS | Check-in points |
-| **SenseTime Raccoon** | Paste the browser sign-in (the `xhx_token` cookie, valid 30 days; you are reminded to copy it again before it expires) | 300 credits a day; signing in that day keeps them for 7 days instead of 1 |
+| **SenseTime Raccoon** | Paste the browser sign-in (the `xhx_token` cookie, valid 30 days; you are reminded to copy it again before it expires); once expired, "Sign in again" next to the failure lets you paste a new token (replaces the old one when there is a single account) | 300 credits a day; signing in that day keeps them for 7 days instead of 1 |
 | **China Telecom TeleAgent** | Paste the browser sign-in once (the `x-token` cookie on agent.teleai.com.cn); copy it again after signing out there | Claims the daily 100 points in the points club; they only work inside TeleAgent |
 | **Youdao LobsterAI** | Detected automatically (read-only) if the LobsterAI desktop app is installed and signed in here; or click "+ Sign in to Youdao LobsterAI" to authorise once in a browser (paste the callback address back on a VPS), or paste a token | Daily credits gift (100 credits a day) |
 | **Your own** | "+ Custom check-in service": copy the prompt so the dsh AI looks up the API, paste back its JSON, then paste the Cookie / token | Depends on the service |

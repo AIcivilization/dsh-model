@@ -1911,7 +1911,7 @@ window.__ModuleLoader__.load({
     }
 
     /** 手动填签到凭据（多账号）：灵犀、DuMate、AStudio、CodeArts，以及自定义签到服务（设计 §14.30） */
-    function ManualDialog({ kind: initial, onDone, onClose }) {
+    function ManualDialog({ kind: initial, relogin = false, onDone, onClose }) {
       const [kinds, setKinds] = useState(null)
       const [kind, setKind] = useState(initial || '')
       const [vals, setVals] = useState({})
@@ -1920,10 +1920,12 @@ window.__ModuleLoader__.load({
       const [msg, setMsg] = useState('')
       useEffect(() => { api('GET', '/checkin/manual').then((k) => { setKinds(k); if (!initial && k[0]) setKind(k[0].id) }, (e) => setMsg(e.code === 'not_found' ? L('后台服务是旧版，点「关于 → 更新」后可用', 'The background service is older; update it under About') : e.message)) }, [])
       const k = kinds && kinds.find((x) => x.id === kind)
+      // 登录过期重新登录：只有一个账号时直接替换它，不留下旧的过期凭据
+      const replaceId = relogin && k && k.accounts.length === 1 ? k.accounts[0].id : ''
       const save = async () => {
         setBusy(true)
         setMsg(L('正在保存并签一次…', 'Saving and checking in once…'))
-        try { onDone(await api('POST', `/checkin/manual/${encodeURIComponent(kind)}`, { fields: vals, ...(name.trim() ? { name: name.trim() } : {}) })) } catch (e) { setMsg(e.message); setBusy(false) }
+        try { onDone(await api('POST', `/checkin/manual/${encodeURIComponent(kind)}`, { fields: vals, ...(name.trim() ? { name: name.trim() } : {}), ...(replaceId ? { id: replaceId } : {}) })) } catch (e) { setMsg(e.message); setBusy(false) }
       }
       return h(Modal, { title: L('手动填签到凭据', 'Paste check-in credentials'), onClose },
         h('p', { style: S.note }, L('填了凭据就不依赖本机的 App，VPS 上也能签；同一家可以加几个账号。凭据只存在这台机器上（secrets.json，仅本人可读）。', 'With credentials pasted, the app does not need to be on this machine, so a VPS can check in too; you can add several accounts per service. Credentials stay on this machine (secrets.json, readable only by you).')),
@@ -2037,6 +2039,9 @@ window.__ModuleLoader__.load({
       const [oaLogin, setOaLogin] = useState(null)
       const [caLogin, setCaLogin] = useState(null)
       const [lobLogin, setLobLogin] = useState(null)
+      const [mmLogin, setMmLogin] = useState(null)
+      const [srcLogin, setSrcLogin] = useState(null)
+      const [manualRelogin, setManualRelogin] = useState(false)
       const [manual, setManual] = useState('')
       const [customOpen, setCustomOpen] = useState(false)
       const [manualList, setManualList] = useState([])
@@ -2060,6 +2065,18 @@ window.__ModuleLoader__.load({
       const addLobsterai = async () => {
         setErr('')
         try { setLobLogin((await api('POST', '/checkin/lobsterai')).login) } catch (e) { setErr(e.message) }
+      }
+      const addMinimax = async () => {
+        setErr('')
+        try { setMmLogin((await api('POST', '/checkin/minimax')).login) } catch (e) { setErr(e.message) }
+      }
+      // 来源里的登录（WorkBuddy 主账号）：和来源卡片点登录一样，重开一次授权
+      const addSourceLogin = async (id) => {
+        setErr('')
+        try {
+          const label = id === 'workbuddy-ai' ? 'WorkBuddy AI' : 'WorkBuddy'
+          setSrcLogin({ ...(await api('POST', `/sources/${encodeURIComponent(id)}/login`)).login, sourceId: id, label })
+        } catch (e) { setErr(e.message) }
       }
       const removeManual = async (kind, id, label) => {
         if (!window.confirm(L(`不再给「${label}」签到？`, `Stop checking in "${label}"?`))) return
@@ -2121,9 +2138,12 @@ window.__ModuleLoader__.load({
         if (x.action === 'workbuddy') return h('button', { type: 'button', style: small, onClick: () => void addWorkbuddy(x.region === 'intl' ? 'intl' : 'cn') }, L('重新登录', 'Sign in again'))
         if (x.action === 'officeace') return h('button', { type: 'button', style: small, onClick: () => void addOfficeAce() }, L('重新登录', 'Sign in again'))
         if (x.action === 'lobsterai') return h('button', { type: 'button', style: small, onClick: () => void addLobsterai() }, L('重新登录', 'Sign in again'))
+        if (x.action === 'minimax') return h('button', { type: 'button', style: small, onClick: () => void addMinimax() }, L('重新登录', 'Sign in again'))
+        if (x.action === 'source') return h('button', { type: 'button', style: small, onClick: () => void addSourceLogin(r.id) }, L('重新登录', 'Sign in again'))
+        if (x.action === 'codearts') return h('button', { type: 'button', style: small, onClick: () => void addCodeArts() }, L('重新登录', 'Sign in again'))
         if (x.action === 'doubao') return h('button', { type: 'button', style: small, onClick: () => setDoubao(true) }, L('重新读取豆包登录', 'Read the Doubao sign-in again'))
         if (x.action === 'qoder') return h('button', { type: 'button', style: small, onClick: () => setQoder(true) }, L('换一个新令牌', 'Add a new token'))
-        if (x.action === 'manual') return h('button', { type: 'button', style: small, onClick: () => setManual(x.kind) }, L('重新填凭据', 'Paste new credentials'))
+        if (x.action === 'manual') return h('button', { type: 'button', style: small, onClick: () => { setManualRelogin(true); setManual(x.kind) } }, L('重新登录', 'Sign in again'))
         return null
       }
       if (!st.available.length && st.qoder.configured === false) {
@@ -2139,7 +2159,7 @@ window.__ModuleLoader__.load({
           // 全停掉了也要能恢复
           (st.ignored || []).length ? h('div', { style: { ...S.meta, marginTop: 4 } }, L('不再签：', 'Stopped: '),
             st.ignored.map((x) => h('span', { key: x.key, style: { marginRight: 8 } }, x.label || x.key, h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px', fontSize: 11, marginLeft: 4 }, onClick: () => void unignore(x) }, L('恢复', 'Restore'))))) : null,
-          manual ? h(ManualDialog, { kind: manual === '_' ? '' : manual, onDone: (next) => { setManual(''); if (next) setSt(next); setOpen(true) }, onClose: () => setManual('') }) : null,
+          manual ? h(ManualDialog, { kind: manual === '_' ? '' : manual, relogin: manualRelogin, onDone: (next) => { setManual(''); setManualRelogin(false); if (next) setSt(next); setOpen(true) }, onClose: () => { setManual(''); setManualRelogin(false) } }) : null,
           customOpen ? h(CustomDialog, { onDone: (id) => { setCustomOpen(false); setManual(id) }, onClose: () => setCustomOpen(false) }) : null,
           transfer ? h(TransferDialog, { mode: transfer, onDone: (r) => { setTransfer(''); setSt(r); setOpen(true) }, onClose: () => setTransfer('') }) : null,
           qoder ? h(QoderDialog, { onDone: () => { setQoder(false); void refresh() }, onClose: () => setQoder(false) }) : null,
@@ -2165,7 +2185,7 @@ window.__ModuleLoader__.load({
             (st.missing || []).map((m) => h('span', { key: m.id, style: { display: 'inline-flex', alignItems: 'center', gap: 4 } },
               m.found && m.found.length ? L(`${m.label}（本机 ${m.found.join('、')} 已登录）`, `${m.label} (signed in: ${m.found.join(', ')})`) : m.label,
               m.hint ? h('span', { style: { color: C.accent } }, `（${m.hint}）`) : null,
-              m.action ? h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px', fontSize: 11 }, onClick: () => { if (m.action === 'workbuddy') void addWorkbuddy(); else if (m.action === 'workbuddy-ai') void addWorkbuddy('intl'); else if (m.action === 'officeace') void addOfficeAce(); else if (m.action === 'codearts') void addCodeArts(); else if (m.action === 'lobsterai') void addLobsterai(); else if (m.action === 'manual') setManual(m.id); else if (m.action === 'qoder') setQoder(true); else setDoubao(true) } }, L('+ 添加', '+ Add')) : h('span', { style: { color: C.faint } }, `（${m.reason}）`)))) : null,
+              m.action ? h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px', fontSize: 11 }, onClick: () => { if (m.action === 'workbuddy') void addWorkbuddy(); else if (m.action === 'workbuddy-ai') void addWorkbuddy('intl'); else if (m.action === 'officeace') void addOfficeAce(); else if (m.action === 'codearts') void addCodeArts(); else if (m.action === 'lobsterai') void addLobsterai(); else if (m.action === 'minimax') void addMinimax(); else if (m.action === 'manual') setManual(m.id); else if (m.action === 'qoder') setQoder(true); else setDoubao(true) } }, L('+ 添加', '+ Add')) : h('span', { style: { color: C.faint } }, `（${m.reason}）`)))) : null,
           open ? h('div', { style: { marginTop: 8 } },
             // 每个签到项一行（今天还没签的也列出来）；每一行都能「不再签」，不管成功、失败还是没有活动（§14.61）
             st.available.map((a) => byId.get(a.id) || { id: a.id, label: a.label, state: 'pending' }).map((r) => h('div', { key: r.id, style: { fontSize: 12, lineHeight: 1.8, color: r.state === 'failed' ? C.err : r.state === 'waiting' || r.state === 'none' || r.state === 'pending' ? C.sub : C.text } },
@@ -2195,6 +2215,7 @@ window.__ModuleLoader__.load({
                 h('button', { type: 'button', style: S.btn, onClick: () => setQoder(true) }, st.qoder.configured ? L('+ 再加一个 Qoder 账号', '+ Add another Qoder account') : L('+ 添加 Qoder', '+ Add Qoder')),
                 h('button', { type: 'button', style: S.btn, onClick: () => setDoubao(true) }, (st.accounts && st.accounts.doubao && st.accounts.doubao.length) ? L('+ 再加一个豆包账号', '+ Add another Doubao account') : L('+ 添加豆包', '+ Add Doubao')),
                 h('button', { type: 'button', style: S.btn, onClick: () => void addOfficeAce() }, (st.accounts && st.accounts.officeace && st.accounts.officeace.length) ? L('+ 再加一个 OfficeAce 账号', '+ Add another OfficeAce account') : L('+ 添加 OfficeAce（华为云）', '+ Add OfficeAce (Huawei Cloud)')),
+                h('button', { type: 'button', style: S.btn, onClick: () => void addMinimax() }, L('+ 登录 MiniMax Code', '+ Sign in to MiniMax Code')),
                 h('button', { type: 'button', style: S.btn, onClick: () => void addCodeArts() }, L('+ 登录华为 CodeArts', '+ Sign in to Huawei CodeArts')),
                 h('button', { type: 'button', style: S.btn, onClick: () => void addLobsterai() }, L('+ 登录有道 LobsterAI', '+ Sign in to Youdao LobsterAI'))),
               h('div', { style: { ...S.line, marginTop: 4, flexWrap: 'wrap' } },
@@ -2212,7 +2233,9 @@ window.__ModuleLoader__.load({
         doubao ? h(DoubaoDialog, { another: Boolean(st.accounts && st.accounts.doubao && st.accounts.doubao.length), localRead: st.localRead, found: ((st.missing || []).find((m) => m.id === 'doubao') || {}).found, onDone: (next, note) => { setDoubao(false); setOpen(true); if (next) setSt(next); else void refresh(); if (note) setErr(note) }, onClose: () => setDoubao(false) }) : null,
         caLogin ? h(LoginDialog, { source: { id: 'codearts-checkin', label: L('华为 CodeArts 签到（浏览器要在这台电脑上）', 'Huawei CodeArts check-in (the browser must be on this computer)'), login: 'link' }, session: caLogin, onDone: () => { setCaLogin(null); setOpen(true); setTimeout(() => void refresh(), 3000) }, onClose: () => { setCaLogin(null); void refresh() } }) : null,
         lobLogin ? h(LoginDialog, { source: { id: 'lobsterai-checkin', label: L('有道 LobsterAI 签到', 'Youdao LobsterAI check-in'), login: 'link' }, session: lobLogin, onDone: () => { setLobLogin(null); setOpen(true); setTimeout(() => void refresh(), 3000) }, onClose: () => { setLobLogin(null); void refresh() } }) : null,
-        manual ? h(ManualDialog, { kind: manual === '_' ? '' : manual, onDone: (next) => { setManual(''); setOpen(true); if (next) setSt(next); void loadManual() }, onClose: () => setManual('') }) : null,
+        mmLogin ? h(LoginDialog, { source: { id: 'minimax-checkin', label: L('MiniMax Code 签到', 'MiniMax Code check-in'), login: 'device' }, session: mmLogin, onDone: () => { setMmLogin(null); setOpen(true); setTimeout(() => void refresh(), 3000) }, onClose: () => { setMmLogin(null); void refresh() } }) : null,
+        srcLogin ? h(LoginDialog, { source: { id: srcLogin.sourceId, label: srcLogin.label, login: 'link' }, session: srcLogin, onDone: () => { setSrcLogin(null); setOpen(true); setTimeout(() => { void refresh(); void loadManual() }, 3000) }, onClose: () => { setSrcLogin(null); void refresh() } }) : null,
+        manual ? h(ManualDialog, { kind: manual === '_' ? '' : manual, relogin: manualRelogin, onDone: (next) => { setManual(''); setManualRelogin(false); setOpen(true); if (next) setSt(next); void loadManual() }, onClose: () => { setManual(''); setManualRelogin(false) } }) : null,
         customOpen ? h(CustomDialog, { onDone: (id) => { setCustomOpen(false); setManual(id); void refresh() }, onClose: () => { setCustomOpen(false); void refresh() } }) : null,
         oaLogin ? h(LoginDialog, { source: { id: 'officeace-checkin', label: L('OfficeAce（华为云）签到账号', 'OfficeAce (Huawei Cloud) check-in account'), login: 'link' }, session: oaLogin, onDone: () => { setOaLogin(null); setOpen(true); setTimeout(() => void refresh(), 3000) }, onClose: () => { setOaLogin(null); void refresh() } }) : null,
         wbLogin ? h(LoginDialog, { source: { id: wbLogin.region === 'intl' ? 'workbuddy-ai-checkin' : 'workbuddy-checkin', label: wbLogin.region === 'intl' ? L('WorkBuddy 国际版签到账号', 'WorkBuddy International check-in account') : L('WorkBuddy 签到账号', 'WorkBuddy check-in account'), login: 'link' }, session: wbLogin, onDone: () => { setWbLogin(null); setOpen(true); setTimeout(() => void refresh(), 3000) }, onClose: () => { setWbLogin(null); void refresh() } }) : null)

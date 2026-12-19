@@ -32,7 +32,7 @@ export function todayResults(file, now = new Date()) {
     return file.date === beijingNow(now).date ? file.results : [];
 }
 /** 这条失败是不是登录过期 / 失效 */
-export const isAuthFailure = (message) => /无效|失效|过期|401|403|unauthor|expired|not able to authenticate|code 1001/i.test(message);
+export const isAuthFailure = (message) => /无效|失效|过期|到期|401|403|unauthor|expired|not able to authenticate|code 1001/i.test(message);
 /** 失败原因 → 该怎么办（relogin：这个账号怎么重新登录，Trae 据此说出是哪个 App） */
 export function checkinAdvice(itemId, message, relogin) {
     const id = itemId.split(':')[0];
@@ -54,21 +54,28 @@ export function checkinAdvice(itemId, message, relogin) {
         if (id === 'lobsterai')
             return L('LobsterAI 登录过期：在签到卡片里点「重新登录」在浏览器里授权一次（本机装了桌面端的话，在桌面端重新登录后下次签到会自动用上）；也可以删掉旧的再手动填令牌', 'LobsterAI sign-in expired: click "Sign in again" in the check-in card to authorise in a browser (if the desktop app is installed here, signing in there works for the next check-in too); or remove the old account and paste a token');
         if (id === 'teleagent')
-            return L('TeleAgent 的登录失效（网页上退出登录、或过期了）：浏览器里重新登录 agent.teleai.com.cn，复制新的 x-token，在签到卡片里删掉旧的再填', 'The TeleAgent sign-in expired (signed out on the web, or it timed out): sign in at agent.teleai.com.cn again, copy the new x-token, then remove the old one in the check-in card and add it');
+            return L('TeleAgent 的登录失效（网页上退出登录、或过期了）：点「重新登录」，在浏览器里重新登录 agent.teleai.com.cn，复制新的 x-token 填进去（只有一个账号时会替换掉旧的），再点「重新签到」', 'The TeleAgent sign-in expired (signed out on the web, or it timed out): click "Sign in again", sign in at agent.teleai.com.cn again, copy the new x-token and paste it (with a single account the old one is replaced), then click "Check in again"');
+        if (id === 'codearts')
+            return L('华为 CodeArts 登录过期：点「重新登录」在浏览器里重新授权一次（也可以手动填新的 AK/SK），再点「重新签到」', 'Huawei CodeArts sign-in expired: click "Sign in again" to authorise again in the browser (or paste new AK/SK), then click "Check in again"');
         if (id === 'xiaohuanxiong')
-            return L('商汤小浣熊的登录失效（在别处退出登录、或太久没用）：浏览器里重新登录 xiaohuanxiong.com，复制新的 xhx_token（30 天有效），在签到卡片里删掉旧的再填', 'The SenseTime Raccoon sign-in expired (signed out elsewhere, or past its 30 days): sign in at xiaohuanxiong.com again, copy the new xhx_token, then remove the old one in the check-in card and add it');
-        if (id === 'minimax' || id === 'lingxi' || id === 'dumate' || id === 'astudio') {
-            const app = { minimax: 'MiniMax Code', lingxi: L('WPS 灵犀', 'WPS Lingxi'), dumate: 'DuMate', astudio: 'AStudio' }[id];
-            return L(`${app} 登录过期：打开 ${app} 重新登录一次，下次签到会自动用上`, `${app} sign-in expired: open ${app} and sign in again; the next check-in picks it up`);
+            return L('商汤小浣熊的登录失效（在别处退出登录、或太久没用）：点「重新登录」，在浏览器里重新登录 xiaohuanxiong.com，复制新的 xhx_token（30 天有效）填进去（只有一个账号时会替换掉旧的），再点「重新签到」', 'The SenseTime Raccoon sign-in expired (signed out elsewhere, or past its 30 days): click "Sign in again", sign in at xiaohuanxiong.com again, copy the new xhx_token (valid 30 days) and paste it (with a single account the old one is replaced), then click "Check in again"');
+        if (id === 'minimax')
+            return L('MiniMax Code 登录过期：点「重新登录」，在浏览器里用设备码登录一次（新的登录也会写回 MiniMax Code），登好了点「重新签到」', 'MiniMax Code sign-in expired: click "Sign in again" and sign in with a device code in the browser (the new sign-in is also saved back to MiniMax Code), then click "Check in again"');
+        if (id === 'lingxi' || id === 'dumate' || id === 'astudio') {
+            const app = { lingxi: L('WPS 灵犀', 'WPS Lingxi'), dumate: 'DuMate', astudio: 'AStudio' }[id];
+            const open = relogin?.action === 'app' && relogin.openable === false ? L(`打开「${relogin.app}」`, `Open "${relogin.app}"`) : L(`点「打开 ${app} 重新登录」`, `Click "Open ${app} to sign in"`);
+            return L(`${app} 登录过期：${open}，在里面重新登录一次（下次签到会自动用上），再点「重新签到」`, `${app} sign-in expired: ${open} and sign in there again (the next check-in picks it up), then click "Check in again"`);
         }
         if (id === 'qoder')
             return L('Qoder 个人访问令牌失效：在签到卡片里删掉它再添加一个新的', 'The Qoder access token no longer works: remove it in the check-in card and add a new one');
+        if (relogin?.action === 'manual')
+            return L('登录过期：点「重新登录」填一份新的凭据，再点「重新签到」', 'Sign-in expired: click "Sign in again" and paste new credentials, then click "Check in again"');
         if (id === 'workbuddy-ai') {
             return itemId.includes(':')
-                ? L('这个 WorkBuddy 国际版签到账号的登录过期：在签到卡片里删掉它再添加一次', 'This WorkBuddy International check-in account has expired: remove it in the check-in card and add it again')
-                : L('WorkBuddy 国际版登录过期：在来源里重新登录 WorkBuddy AI', 'WorkBuddy International sign-in expired: sign in to WorkBuddy AI again under Sources');
+                ? L('这个 WorkBuddy 国际版签到账号的登录过期：点「重新登录」重新授权一次，再点「重新签到」', 'This WorkBuddy International check-in account has expired: click "Sign in again" to authorise it again, then click "Check in again"')
+                : L('WorkBuddy 国际版登录过期：点「重新登录」重新授权一次（和来源里登录一样），再点「重新签到」', 'WorkBuddy International sign-in expired: click "Sign in again" to authorise it again (same as under Sources), then click "Check in again"');
         }
-        return itemId.includes(':') ? L('这个 WorkBuddy 签到账号的登录过期：在签到卡片里删掉它再添加一次', 'This WorkBuddy check-in account has expired: remove it in the check-in card and add it again') : L('WorkBuddy 登录过期：在来源里重新登录 WorkBuddy', 'WorkBuddy sign-in expired: sign in to WorkBuddy again under Sources');
+        return itemId.includes(':') ? L('这个 WorkBuddy 签到账号的登录过期：点「重新登录」重新授权一次，再点「重新签到」', 'This WorkBuddy check-in account has expired: click "Sign in again" to authorise it again, then click "Check in again"') : L('WorkBuddy 登录过期：点「重新登录」重新授权一次（和来源里登录一样），再点「重新签到」', 'WorkBuddy sign-in expired: click "Sign in again" to authorise it again (same as under Sources), then click "Check in again"');
     }
     if (/timeout|timed out|fetch failed|network|ECONN/i.test(message))
         return L('网络不通：稍后会自动再试', 'Network problem: it will retry automatically');

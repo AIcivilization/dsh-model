@@ -4,7 +4,7 @@
 
 > 结论：**dsh-model 没有自有模型中转服务器，也没有遥测**。启用模型、登录、签到、远程访问或更新时，会连接下表中的服务；自定义来源还会连接用户填写的地址。对话会发送给你所选的模型上游，dsh-model 项目方不接收这些请求。
 >
-> 本清单按 **0.39.8** 的代码整理。免费目录会独立更新；来源与接口可能随上游变化。可以自己复核：
+> 本清单按 **0.39.9** 的代码整理。免费目录会独立更新；来源与接口可能随上游变化。可以自己复核：
 > `grep -rhoE "https?://[a-zA-Z0-9.-]+" src plugin/index.js | sort -u`
 
 ## 1. 本机
@@ -77,7 +77,7 @@
 | Qoder | `openapi.qoder.com.cn` / `openapi.qoder.sh` |
 | WorkBuddy | WorkBuddy 自己的地址 |
 | 豆包 | `www.doubao.com` |
-| MiniMax Code | `agent.minimax.cn` / `agent.minimax.io`（签到）、`account.minimax.cn` / `account.minimax.io`（登录快过期时续期，和 App 一样） |
+| MiniMax Code | `agent.minimax.cn` / `agent.minimax.io`（签到）、`account.minimax.cn` / `account.minimax.io`（登录快过期时续期，和 App 一样；点「重新登录」时也在这里申请设备码 / 换令牌） |
 | WPS 灵犀 | `lingxi.wps.cn` |
 | 百度 DuMate | `console.bce.baidu.com` |
 | AStudio | `agent.xfyun.cn` |

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addManualAccount, customTargets, deleteCustom, extCheckers, importCustom, listCustom, manualKinds, removeManualAccount, templateVars } from '../../src/checkin/ext.js'
+import { addManualAccount, customTargets, deleteCustom, extCheckers, extMissing, importCustom, listCustom, manualKinds, removeManualAccount, templateVars } from '../../src/checkin/ext.js'
 
 let home = ''
 const saved = process.env.DSH_MODEL_HOME
@@ -43,6 +43,32 @@ describe('manual check-in credentials (several accounts, works without the app)'
     expect(await removeManualAccount('lingxi', '1')).toBe(true)
     expect(await removeManualAccount('lingxi', '9')).toBe(false)
     await expect(addManualAccount('nope', { x: 1 })).rejects.toThrow()
+  })
+
+  it('re-login replaces the single existing account in place instead of adding a second one', async () => {
+    await addManualAccount('xiaohuanxiong', { xhx_token: 'old-token' })
+    const before = (await manualKinds()).find((k) => k.id === 'xiaohuanxiong')!
+    expect(before.accounts).toHaveLength(1)
+    const id = before.accounts[0]!.id
+    await addManualAccount('xiaohuanxiong', { xhx_token: 'new-token' }, undefined, id)
+    const after = (await manualKinds()).find((k) => k.id === 'xiaohuanxiong')!
+    expect(after.accounts).toEqual([{ id, name: '' }])
+    const file = JSON.parse(await readFile(join(home, 'secrets.json'), 'utf8'))
+    expect(file.checkin.manual.xiaohuanxiong.accounts).toEqual([expect.objectContaining({ id, xhx_token: 'new-token' })])
+  })
+
+  it('offers re-login for a pasted account, and device-code login for MiniMax when it is missing', async () => {
+    await addManualAccount('xiaohuanxiong', { xhx_token: 'tok' })
+    const checker = (await extCheckers()).find((c) => c.id === 'xiaohuanxiong')!
+    expect(checker.relogin).toEqual({ action: 'manual', kind: 'xiaohuanxiong' })
+    expect(extMissing(new Set())).toContainEqual(expect.objectContaining({ id: 'minimax', action: 'minimax' }))
+    // 本机 App 读凭据的：打开对应 App 重新登录
+    await addManualAccount('lingxi', { wps_sid: 'sid' })
+    expect((await extCheckers()).find((c) => c.id === 'lingxi')?.relogin).toEqual({ action: 'app', app: 'WPS 灵犀' })
+    // 自定义签到服务：重新填它自己的凭据
+    await importCustom(JSON.stringify(def))
+    await addManualAccount('demoSite', { cookie: 'c=1', token: 'tk' })
+    expect((await extCheckers()).find((c) => c.id === 'demoSite')?.relogin).toEqual({ action: 'manual', kind: 'demoSite' })
   })
 
   it('a pasted account makes the service show up for check-in even without the app on this machine', async () => {
