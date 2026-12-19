@@ -484,6 +484,93 @@ describe('settings page', () => {
     expect(calls.filter((x) => x.path === 'POST /checkin/ignore').at(-1)?.body).toEqual({ key: 'trae:1056' })
   })
 
+  it('check-in card: expired MiniMax and Raccoon sign-ins offer "Sign in again" (§14.60)', async () => {
+    window.localStorage.setItem('dsh-model.guideDone', '1')
+    const calls: { path: string; body?: unknown }[] = []
+    const session = { id: 'mm-1', source: 'minimax-checkin', kind: 'device', status: 'pending', url: 'https://account.minimax.io/oauth-authorize?user_code=ABCD-1234', userCode: 'ABCD-1234', needsPaste: false, startedAt: 'x' }
+    const status = {
+      auto: true, date: '2026-12-19',
+      results: [
+        { id: 'minimax', label: 'MiniMax Code', state: 'failed', message: 'refresh token 已经失效，需要重新登录 MiniMax Code', advice: 'MiniMax Code 登录过期：点「重新登录」', relogin: { action: 'minimax' }, at: 'x' },
+        { id: 'xiaohuanxiong', label: '商汤小浣熊', state: 'failed', message: '小浣熊的 xhx_token 已到期（签发起 30 天有效）', advice: '商汤小浣熊的登录失效：点「重新登录」', relogin: { action: 'manual', kind: 'xiaohuanxiong' }, at: 'x' },
+      ],
+      available: [{ id: 'minimax', label: 'MiniMax Code', ignorable: true }, { id: 'xiaohuanxiong', label: '商汤小浣熊', ignorable: true }],
+      qoder: { configured: true },
+    }
+    handler = normal((c) => {
+      if (c.path.startsWith('/checkin') || c.path.startsWith('/login')) calls.push({ path: `${c.method} ${c.path}`, body: c.body })
+      if (c.path === '/checkin/minimax') return [200, { login: session }]
+      if (c.path === '/login/mm-1') return [200, session]
+      if (c.path === '/checkin/manual' && c.method === 'GET') return [200, [{ id: 'xiaohuanxiong', label: '商汤小浣熊', how: '复制 xhx_token', custom: false, fields: [{ key: 'xhx_token', label: 'xhx_token' }], accounts: [{ id: '1', name: '' }] }]]
+      if (c.path === '/checkin/manual/xiaohuanxiong') return [200, status]
+      if (c.path === '/checkin') return [200, status]
+      return [404, {}]
+    })
+    await render()
+    // 两条失败项都自动展开了，各自带「重新登录」
+    await waitText('MiniMax Code 登录过期')
+    const again = [...container.querySelectorAll('button')].filter((b) => b.textContent?.trim() === '重新登录')
+    expect(again).toHaveLength(2)
+    // MiniMax：点重新登录 → 设备码登录弹窗
+    await act(async () => again[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    await waitText('ABCD-1234')
+    expect(calls.some((x) => x.path === 'POST /checkin/minimax')).toBe(true)
+    await click('关闭')
+    // 小浣熊：点重新登录 → 直接打开填 xhx_token 的弹窗，只有一个账号时替换它
+    const again2 = [...container.querySelectorAll('button')].filter((b) => b.textContent?.trim() === '重新登录')
+    await act(async () => again2.at(-1)!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    await waitText('手动填签到凭据')
+    const input = container.querySelector('input[aria-label="xhx_token"]') as HTMLInputElement
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      set.call(input, 'new-xhx-token')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click('保存')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(calls.find((x) => x.path === 'POST /checkin/manual/xiaohuanxiong')?.body).toEqual({ fields: { xhx_token: 'new-xhx-token' }, id: '1' })
+  })
+
+  it('check-in card: WorkBuddy source and CodeArts expired sign-ins also offer "Sign in again"', async () => {
+    window.localStorage.setItem('dsh-model.guideDone', '1')
+    const calls: string[] = []
+    const wbSession = { id: 'wb-1', source: 'workbuddy', kind: 'link', status: 'pending', url: 'https://copilot.tencent.com/login?x=1', needsPaste: false, startedAt: 'x' }
+    const caSession = { id: 'ca-1', source: 'codearts-checkin', kind: 'link', status: 'pending', url: 'https://auth.huaweicloud.com/oauth?x=1', needsPaste: false, startedAt: 'x' }
+    const status = {
+      auto: true, date: '2026-12-19',
+      results: [
+        { id: 'workbuddy', label: 'WorkBuddy', state: 'failed', message: 'HTTP 401', advice: 'WorkBuddy 登录过期：点「重新登录」', relogin: { action: 'source' }, at: 'x' },
+        { id: 'codearts', label: '华为 CodeArts', state: 'failed', message: '华为云临时凭据已失效', advice: '华为 CodeArts 登录过期：点「重新登录」', relogin: { action: 'codearts' }, at: 'x' },
+      ],
+      available: [{ id: 'workbuddy', label: 'WorkBuddy', ignorable: true }, { id: 'codearts', label: '华为 CodeArts', ignorable: true }],
+      qoder: { configured: true },
+    }
+    const base = normal((c) => {
+      if (c.path === '/checkin/codearts') return [200, { login: caSession }]
+      if (c.path === '/checkin') return [200, status]
+      return [404, {}]
+    })
+    handler = (c) => {
+      if (c.path.startsWith('/checkin') || c.path.startsWith('/sources') || c.path.startsWith('/login')) calls.push(`${c.method} ${c.path}`)
+      if (c.path === '/sources/workbuddy/login') return [200, { login: wbSession }]
+      if (c.path === '/login/wb-1') return [200, wbSession]
+      if (c.path === '/login/ca-1') return [200, caSession]
+      return base(c)
+    }
+    await render()
+    await waitText('华为 CodeArts 登录过期')
+    const again = [...container.querySelectorAll('button')].filter((b) => b.textContent?.trim() === '重新登录')
+    expect(again).toHaveLength(2)
+    await act(async () => again[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    await waitText('打开授权页')
+    expect(calls).toContain('POST /sources/workbuddy/login')
+    await click('关闭')
+    const again2 = [...container.querySelectorAll('button')].filter((b) => b.textContent?.trim() === '重新登录')
+    await act(async () => again2.at(-1)!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    await waitText('打开授权页')
+    expect(calls).toContain('POST /checkin/codearts')
+  })
+
   it('check-in card: every item can be stopped, including "no check-in today" and not-yet ones (§14.61)', async () => {
     window.localStorage.setItem('dsh-model.guideDone', '1')
     const calls: { path: string; body?: unknown }[] = []

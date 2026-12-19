@@ -15,6 +15,8 @@ import { OUTCOME, isReadOnly } from './base.js'
 
 export function createMinimaxProvider({ log = () => {} } = {}) {
   let pending = null
+  /** 正在轮询的登录控制器：取消时一起 abort，免得关掉弹窗还在后台等授权 */
+  let active = null
 
   /** 统一北京时间：服务端按 timezone_id 算「今天」，传本机时区会在美西晚上错一天 */
   const timeZoneOf = () => CHECKIN_TZ
@@ -148,23 +150,27 @@ export function createMinimaxProvider({ log = () => {} } = {}) {
     },
 
     async loginWait({ timeoutMs = 300_000 } = {}) {
-      if (!pending) throw new CredentialError('AUTH_NO_PENDING_LOGIN', '没有正在进行的登录，先发起一次')
+      const current = pending
+      if (!current) throw new CredentialError('AUTH_NO_PENDING_LOGIN', '没有正在进行的登录，先发起一次')
       const controller = new AbortController()
+      active = controller
       const timer = setTimeout(() => controller.abort(), timeoutMs)
       timer.unref?.()
       try {
-        const grant = await pending.device.poll({ signal: controller.signal })
-        const credential = await saveCredential(pending.ns, grant)
-        pending = null
+        const grant = await current.device.poll({ signal: controller.signal })
+        const credential = await saveCredential(current.ns, grant)
+        if (pending === current) pending = null
         log('dsh-model checkin: [MiniMax] 登录成功，凭据已写回 MiniMax Code')
         return { ok: true, expiresAt: new Date(credential.expiresAtMs).toISOString() }
       } finally {
         clearTimeout(timer)
+        if (active === controller) active = null
       }
     },
 
     cancelLogin() {
       pending = null
+      active?.abort()
     },
 
     /** 给面板/工具用的签到表归一化（复用 signin.js） */

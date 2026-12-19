@@ -40,7 +40,7 @@ describe('multi-account check-in', () => {
   it('advice follows the product, also for extra accounts', () => {
     expect(checkinKind('workbuddy:42')).toBe('workbuddy')
     expect(checkinAdvice('qoder:2', 'Qoder 个人访问令牌无效或已过期（HTTP 401）')).toMatch(/Qoder/)
-    expect(checkinAdvice('workbuddy:42', 'token expired')).toMatch(/签到卡片|check-in card/)
+    expect(checkinAdvice('workbuddy:42', 'token expired')).toMatch(/重新登录|Sign in again/)
     expect(checkinAdvice('trae', "We're sorry, but we are not able to authenticate you")).toMatch(/Trae/)
   })
 

@@ -63,6 +63,13 @@ export const MANUAL_FIELDS: Record<string, { label: () => string; how: () => str
   lobsterai: { label: () => L('有道 LobsterAI', 'Youdao LobsterAI'), how: () => L('本机装了 LobsterAI 桌面端并登录着会自动读，不用填；要加别的号，在签到卡片里点「登录有道 LobsterAI」最省事。也可以手动填：accessToken（30 天有效）和 refreshToken（180 天有效，可自动续期），来自桌面端 lobsterai.sqlite 的 auth_tokens 或别处登录后的令牌', 'If the LobsterAI desktop app is installed and signed in here it is read automatically, nothing to fill in. To add another account, "Sign in to Youdao LobsterAI" in the check-in card is easiest. You can also paste accessToken (valid 30 days) and refreshToken (valid 180 days, renews automatically) from the desktop app\'s lobsterai.sqlite auth_tokens or a sign-in elsewhere'), fields: [{ key: 'accessToken', label: 'accessToken' }, { key: 'refreshToken', label: 'refreshToken', optional: true }] },
 }
 
+let minimax: ReturnType<typeof createMinimaxProvider> | undefined
+/** MiniMax 的设备码登录要跨两次请求（开始 → 轮询），所以用同一个实例 */
+export function minimaxProvider(log: (m: string) => void = () => {}): ReturnType<typeof createMinimaxProvider> {
+  minimax ??= createMinimaxProvider({ log } as unknown as Parameters<typeof createMinimaxProvider>[0])
+  return minimax
+}
+
 let codearts: ReturnType<typeof createCodeArtsProvider> | undefined
 /** CodeArts 的登录要跨两次请求（开始 → 等回调），所以用同一个实例 */
 export function codeartsProvider(log: (m: string) => void = () => {}): ReturnType<typeof createCodeArtsProvider> {
@@ -80,7 +87,7 @@ export function lobsteraiProvider(log: (m: string) => void = () => {}): ReturnTy
 async function providers(log: (m: string) => void): Promise<ExtProvider[]> {
   // JS 里推断出的签名是 log: () => void，这里按实际用法（带一条消息）传
   const opts = { log } as unknown as { log: () => void }
-  const list = [createMinimaxProvider(opts), createLingxiProvider(opts), createDumateProvider(opts), createAstudioProvider(opts), codeartsProvider(log), createXiaohuanxiongProvider(opts), createTeleAgentProvider(opts), lobsteraiProvider(log)] as unknown as ExtProvider[]
+  const list = [minimaxProvider(log), createLingxiProvider(opts), createDumateProvider(opts), createAstudioProvider(opts), codeartsProvider(log), createXiaohuanxiongProvider(opts), createTeleAgentProvider(opts), lobsteraiProvider(log)] as unknown as ExtProvider[]
   for (const def of await customServices()) list.push(createCustomProvider(def, opts) as unknown as ExtProvider)
   return list
 }
@@ -104,16 +111,32 @@ export async function extCheckers(log: (m: string) => void = () => {}, ignored: 
     const acct = await p.account().catch(() => ({ loggedIn: false }))
     if (!acct.loggedIn) continue
     if (ignored.has(p.id)) continue
-    // 只能手动填凭据的（TeleAgent、小浣熊）：登录过期就重新填一份（§14.60）
-    const relogin = p.id === 'teleagent' || p.id === 'xiaohuanxiong' ? { relogin: { action: 'manual' as const, kind: p.id } } : p.id === 'lobsterai' ? { relogin: { action: 'lobsterai' as const } } : {}
+    // 登录过期怎么重新登录（§14.60）：MiniMax 走设备码；CodeArts 走浏览器授权；LobsterAI 走浏览器授权；
+    // 本机 App 读凭据的（灵犀、DuMate、AStudio）打开对应 App 重新登录；只能手动填凭据的（TeleAgent、小浣熊、自定义服务）重新填一份
+    const appOf: Record<string, string> = { lingxi: 'WPS 灵犀', dumate: 'DuMate', astudio: 'AStudio' }
+    const appName = appOf[p.id]
+    const relogin = p.id === 'minimax'
+      ? { relogin: { action: 'minimax' as const } }
+      : p.id === 'codearts'
+        ? { relogin: { action: 'codearts' as const } }
+        : p.id === 'teleagent' || p.id === 'xiaohuanxiong'
+          ? { relogin: { action: 'manual' as const, kind: p.id } }
+          : p.id === 'lobsterai'
+            ? { relogin: { action: 'lobsterai' as const } }
+            : appName
+              ? { relogin: { action: 'app' as const, app: appName } }
+              : custom
+                ? { relogin: { action: 'manual' as const, kind: p.id } }
+                : {}
     out.push({ id: p.id, label: kind ? kind.label() : (custom!.name || custom!.short || p.id), ...relogin, ignoreKey: p.id, run: async () => mapExtResult(await p.run({ trigger: 'auto' })) })
   }
   return out
 }
 
 /** 这台没登录的：签到卡片里说明怎么加 */
-export function extMissing(have: Set<string>): { id: string; label: string; reason: string; action?: 'manual' | 'codearts' | 'lobsterai' }[] {
+export function extMissing(have: Set<string>): { id: string; label: string; reason: string; action?: 'manual' | 'codearts' | 'lobsterai' | 'minimax' }[] {
   return EXT_KINDS.filter((k) => !have.has(k.id)).map((k) => {
+    if (k.id === 'minimax') return { id: k.id, label: k.label(), action: 'minimax' as const, reason: L('这台没装 MiniMax Code 或没登录：可以点「+ 添加」用设备码登录一次（也会写回 MiniMax Code）', 'MiniMax Code is not installed or signed in here: click "+ Add" to sign in once with a device code (it is also saved back to MiniMax Code)') }
     if (k.id === 'xiaohuanxiong') return { id: k.id, label: k.label(), action: 'manual' as const, reason: L('填浏览器里的登录（Cookie 里的 xhx_token，30 天有效），之后每天自动登录，让当天积分攒 7 天', 'paste the browser sign-in (the xhx_token cookie, valid 30 days); it signs in every day so the daily credits last 7 days') }
     if (k.id === 'teleagent') return { id: k.id, label: k.label(), action: 'manual' as const, reason: L('填一次浏览器里的登录（x-token），之后每天自动领「每日 100 积分」', 'paste the browser sign-in (x-token) once; it claims the daily 100 points every day after that') }
     if (k.id === 'codearts') return { id: k.id, label: k.label(), action: 'codearts' as const, reason: L('浏览器登录华为云，或填 AK/SK', 'sign in to Huawei Cloud in the browser, or paste AK/SK') }
@@ -171,7 +194,7 @@ export async function manualKinds(): Promise<{ id: string; label: string; how: s
 }
 
 /** 加一个手动账号：必填字段要齐 */
-export async function addManualAccount(kind: string, fields: Record<string, unknown>, name?: string): Promise<void> {
+export async function addManualAccount(kind: string, fields: Record<string, unknown>, name?: string, id?: string): Promise<void> {
   const kinds = await manualKinds()
   const k = kinds.find((x) => x.id === kind)
   if (!k) throw new Error(L('这个服务不能手动填凭据', 'This service does not take manual credentials'))
@@ -181,7 +204,7 @@ export async function addManualAccount(kind: string, fields: Record<string, unkn
     if (!v && !f.optional) throw new Error(L(`缺少 ${f.label}`, `${f.label} is missing`))
     if (v) entry[f.key] = v
   }
-  await addAccount(kind, { ...entry, ...(name?.trim() ? { name: name.trim().slice(0, 24) } : {}) })
+  await addAccount(kind, { ...entry, ...(name?.trim() ? { name: name.trim().slice(0, 24) } : {}), ...(id ? { id } : {}) })
 }
 
 export async function removeManualAccount(kind: string, id: string): Promise<boolean> {
