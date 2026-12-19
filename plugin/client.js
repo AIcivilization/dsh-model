@@ -265,8 +265,15 @@ window.__ModuleLoader__.load({
       const submit = async (value) => {
         const v = String(value ?? paste).trim()
         if (!v) return
-        if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/.*[?&]code=/i.test(v)) {
-          setMsg(L('这不像授权后的跳转地址：应以 http://localhost 或 http://127.0.0.1 开头，并带 code=', 'This does not look like the redirect address: it should start with http://localhost or http://127.0.0.1 and contain code='))
+        const lobster = source.id === 'lobsterai-checkin'
+        // LobsterAI 的回调在 127.0.0.1/auth/callback：整条地址、查询串（code=…&state=…）或裸授权码都认
+        const ok = lobster
+          ? /(?:^|[?&])code=[^&\s]+/.test(v) || /^[A-Za-z0-9._~-]+$/.test(v)
+          : /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/.*[?&]code=/i.test(v)
+        if (!ok) {
+          setMsg(lobster
+            ? L('这不像登录完成后的回调地址：请复制浏览器地址栏里那一整条 http://127.0.0.1:…/auth/callback?code=…&state=… 地址', 'This does not look like the callback address: copy the full http://127.0.0.1:…/auth/callback?code=…&state=… address from the browser')
+            : L('这不像授权后的跳转地址：应以 http://localhost 或 http://127.0.0.1 开头，并带 code=', 'This does not look like the redirect address: it should start with http://localhost or http://127.0.0.1 and contain code='))
           return
         }
         setMsg(L('已提交，等待确认…', 'Submitted, waiting…'))
@@ -2029,6 +2036,7 @@ window.__ModuleLoader__.load({
       const [wbLogin, setWbLogin] = useState(null)
       const [oaLogin, setOaLogin] = useState(null)
       const [caLogin, setCaLogin] = useState(null)
+      const [lobLogin, setLobLogin] = useState(null)
       const [manual, setManual] = useState('')
       const [customOpen, setCustomOpen] = useState(false)
       const [manualList, setManualList] = useState([])
@@ -2048,6 +2056,10 @@ window.__ModuleLoader__.load({
       const addCodeArts = async () => {
         setErr('')
         try { setCaLogin((await api('POST', '/checkin/codearts')).login) } catch (e) { setErr(e.message) }
+      }
+      const addLobsterai = async () => {
+        setErr('')
+        try { setLobLogin((await api('POST', '/checkin/lobsterai')).login) } catch (e) { setErr(e.message) }
       }
       const removeManual = async (kind, id, label) => {
         if (!window.confirm(L(`不再给「${label}」签到？`, `Stop checking in "${label}"?`))) return
@@ -2108,6 +2120,7 @@ window.__ModuleLoader__.load({
         if (x.action === 'cli') return h('code', { style: { ...S.mono, fontSize: 11 } }, x.command)
         if (x.action === 'workbuddy') return h('button', { type: 'button', style: small, onClick: () => void addWorkbuddy(x.region === 'intl' ? 'intl' : 'cn') }, L('重新登录', 'Sign in again'))
         if (x.action === 'officeace') return h('button', { type: 'button', style: small, onClick: () => void addOfficeAce() }, L('重新登录', 'Sign in again'))
+        if (x.action === 'lobsterai') return h('button', { type: 'button', style: small, onClick: () => void addLobsterai() }, L('重新登录', 'Sign in again'))
         if (x.action === 'doubao') return h('button', { type: 'button', style: small, onClick: () => setDoubao(true) }, L('重新读取豆包登录', 'Read the Doubao sign-in again'))
         if (x.action === 'qoder') return h('button', { type: 'button', style: small, onClick: () => setQoder(true) }, L('换一个新令牌', 'Add a new token'))
         if (x.action === 'manual') return h('button', { type: 'button', style: small, onClick: () => setManual(x.kind) }, L('重新填凭据', 'Paste new credentials'))
@@ -2119,6 +2132,7 @@ window.__ModuleLoader__.load({
           h('div', { style: { ...S.meta } }, L('每日签到：登录 WorkBuddy 国内版，或', 'Daily check-in: sign in to WorkBuddy (China), or '),
             h('button', { type: 'button', style: { ...S.btn, marginLeft: 6 }, onClick: () => setQoder(true) }, L('添加 Qoder', 'Add Qoder')),
             h('button', { type: 'button', style: { ...S.btn, marginLeft: 6 }, onClick: () => setDoubao(true) }, L('添加豆包', 'Add Doubao')),
+            h('button', { type: 'button', style: { ...S.btn, marginLeft: 6 }, onClick: () => void addLobsterai() }, L('登录有道 LobsterAI', 'Sign in to Youdao LobsterAI')),
             h('button', { type: 'button', style: { ...S.btn, marginLeft: 6 }, onClick: () => setTransfer('import') }, L('从另一台机器导入', 'Import from another machine')),
             h('button', { type: 'button', style: { ...S.btn, marginLeft: 6 }, onClick: () => setManual('_') }, L('手动填签到凭据', 'Paste check-in credentials')),
             h('button', { type: 'button', style: { ...S.btn, marginLeft: 6 }, onClick: () => setCustomOpen(true) }, L('自定义签到服务', 'Custom check-in service'))),
@@ -2151,7 +2165,7 @@ window.__ModuleLoader__.load({
             (st.missing || []).map((m) => h('span', { key: m.id, style: { display: 'inline-flex', alignItems: 'center', gap: 4 } },
               m.found && m.found.length ? L(`${m.label}（本机 ${m.found.join('、')} 已登录）`, `${m.label} (signed in: ${m.found.join(', ')})`) : m.label,
               m.hint ? h('span', { style: { color: C.accent } }, `（${m.hint}）`) : null,
-              m.action ? h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px', fontSize: 11 }, onClick: () => { if (m.action === 'workbuddy') void addWorkbuddy(); else if (m.action === 'workbuddy-ai') void addWorkbuddy('intl'); else if (m.action === 'officeace') void addOfficeAce(); else if (m.action === 'codearts') void addCodeArts(); else if (m.action === 'manual') setManual(m.id); else if (m.action === 'qoder') setQoder(true); else setDoubao(true) } }, L('+ 添加', '+ Add')) : h('span', { style: { color: C.faint } }, `（${m.reason}）`)))) : null,
+              m.action ? h('button', { type: 'button', style: { ...S.btn, padding: '1px 6px', fontSize: 11 }, onClick: () => { if (m.action === 'workbuddy') void addWorkbuddy(); else if (m.action === 'workbuddy-ai') void addWorkbuddy('intl'); else if (m.action === 'officeace') void addOfficeAce(); else if (m.action === 'codearts') void addCodeArts(); else if (m.action === 'lobsterai') void addLobsterai(); else if (m.action === 'manual') setManual(m.id); else if (m.action === 'qoder') setQoder(true); else setDoubao(true) } }, L('+ 添加', '+ Add')) : h('span', { style: { color: C.faint } }, `（${m.reason}）`)))) : null,
           open ? h('div', { style: { marginTop: 8 } },
             // 每个签到项一行（今天还没签的也列出来）；每一行都能「不再签」，不管成功、失败还是没有活动（§14.61）
             st.available.map((a) => byId.get(a.id) || { id: a.id, label: a.label, state: 'pending' }).map((r) => h('div', { key: r.id, style: { fontSize: 12, lineHeight: 1.8, color: r.state === 'failed' ? C.err : r.state === 'waiting' || r.state === 'none' || r.state === 'pending' ? C.sub : C.text } },
@@ -2181,7 +2195,8 @@ window.__ModuleLoader__.load({
                 h('button', { type: 'button', style: S.btn, onClick: () => setQoder(true) }, st.qoder.configured ? L('+ 再加一个 Qoder 账号', '+ Add another Qoder account') : L('+ 添加 Qoder', '+ Add Qoder')),
                 h('button', { type: 'button', style: S.btn, onClick: () => setDoubao(true) }, (st.accounts && st.accounts.doubao && st.accounts.doubao.length) ? L('+ 再加一个豆包账号', '+ Add another Doubao account') : L('+ 添加豆包', '+ Add Doubao')),
                 h('button', { type: 'button', style: S.btn, onClick: () => void addOfficeAce() }, (st.accounts && st.accounts.officeace && st.accounts.officeace.length) ? L('+ 再加一个 OfficeAce 账号', '+ Add another OfficeAce account') : L('+ 添加 OfficeAce（华为云）', '+ Add OfficeAce (Huawei Cloud)')),
-                h('button', { type: 'button', style: S.btn, onClick: () => void addCodeArts() }, L('+ 登录华为 CodeArts', '+ Sign in to Huawei CodeArts'))),
+                h('button', { type: 'button', style: S.btn, onClick: () => void addCodeArts() }, L('+ 登录华为 CodeArts', '+ Sign in to Huawei CodeArts')),
+                h('button', { type: 'button', style: S.btn, onClick: () => void addLobsterai() }, L('+ 登录有道 LobsterAI', '+ Sign in to Youdao LobsterAI'))),
               h('div', { style: { ...S.line, marginTop: 4, flexWrap: 'wrap' } },
                 h('button', { type: 'button', style: S.btn, onClick: () => setManual('_') }, L('+ 手动填签到凭据（灵犀、DuMate、AStudio、CodeArts…，VPS 也能签）', '+ Paste check-in credentials (Lingxi, DuMate, AStudio, CodeArts…; works on a VPS)')),
                 h('button', { type: 'button', style: S.btn, onClick: () => setCustomOpen(true) }, L('+ 自定义签到服务', '+ Custom check-in service'))),
@@ -2196,6 +2211,7 @@ window.__ModuleLoader__.load({
         transfer ? h(TransferDialog, { mode: transfer, onDone: (r) => { setTransfer(''); setSt(r); setOpen(true) }, onClose: () => setTransfer('') }) : null,
         doubao ? h(DoubaoDialog, { another: Boolean(st.accounts && st.accounts.doubao && st.accounts.doubao.length), localRead: st.localRead, found: ((st.missing || []).find((m) => m.id === 'doubao') || {}).found, onDone: (next, note) => { setDoubao(false); setOpen(true); if (next) setSt(next); else void refresh(); if (note) setErr(note) }, onClose: () => setDoubao(false) }) : null,
         caLogin ? h(LoginDialog, { source: { id: 'codearts-checkin', label: L('华为 CodeArts 签到（浏览器要在这台电脑上）', 'Huawei CodeArts check-in (the browser must be on this computer)'), login: 'link' }, session: caLogin, onDone: () => { setCaLogin(null); setOpen(true); setTimeout(() => void refresh(), 3000) }, onClose: () => { setCaLogin(null); void refresh() } }) : null,
+        lobLogin ? h(LoginDialog, { source: { id: 'lobsterai-checkin', label: L('有道 LobsterAI 签到', 'Youdao LobsterAI check-in'), login: 'link' }, session: lobLogin, onDone: () => { setLobLogin(null); setOpen(true); setTimeout(() => void refresh(), 3000) }, onClose: () => { setLobLogin(null); void refresh() } }) : null,
         manual ? h(ManualDialog, { kind: manual === '_' ? '' : manual, onDone: (next) => { setManual(''); setOpen(true); if (next) setSt(next); void loadManual() }, onClose: () => setManual('') }) : null,
         customOpen ? h(CustomDialog, { onDone: (id) => { setCustomOpen(false); setManual(id); void refresh() }, onClose: () => { setCustomOpen(false); void refresh() } }) : null,
         oaLogin ? h(LoginDialog, { source: { id: 'officeace-checkin', label: L('OfficeAce（华为云）签到账号', 'OfficeAce (Huawei Cloud) check-in account'), login: 'link' }, session: oaLogin, onDone: () => { setOaLogin(null); setOpen(true); setTimeout(() => void refresh(), 3000) }, onClose: () => { setOaLogin(null); void refresh() } }) : null,

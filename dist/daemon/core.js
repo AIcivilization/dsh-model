@@ -25,7 +25,7 @@ import { DoubaoAuthError, doubaoCheckin, doubaoStatus, normalizeCookie } from '.
 import { CookieAccessDenied, findDoubaoLogins, readDoubaoCookie } from '../checkin/browser-cookies.js';
 import { exchangeOfficeAceCode, officeAceClaim, officeAceExpiring, pollOfficeAceCode, refreshOfficeAce, startOfficeAceLogin } from '../checkin/officeace.js';
 import { exportCheckin, importCheckin } from '../checkin/transfer.js';
-import { addManualAccount, codeartsProvider, deleteCustom, extCheckers, extMissing, importCustom, listCustom, manualKinds, removeManualAccount } from '../checkin/ext.js';
+import { addManualAccount, codeartsProvider, deleteCustom, extCheckers, extMissing, importCustom, listCustom, lobsteraiProvider, manualKinds, removeManualAccount } from '../checkin/ext.js';
 import { accountTag, addDoubao, addOfficeAce, loadOfficeAces, removeOfficeAce, updateOfficeAce, checkinKind, cookieValue, addQoder, listWorkbuddyAccounts, loadDoubaos, loadQoders, removeDoubao, removeQoder, removeWorkbuddyAccount, workbuddyAccountStore, workbuddyAccountsDirFor } from '../checkin/accounts.js';
 import { AI_VARIANT, CN_VARIANT } from '../bridge/workbuddy/variants.js';
 import { PKG_ROOT, pkgVersion, RUNNING_VERSION } from '../util/pkg.js';
@@ -801,8 +801,17 @@ export class Daemon {
     /** 回调式登录：用户贴回浏览器跳转到的地址 */
     async submitPaste(sessionId, redirectUrl) {
         const s = this.sessions.get(sessionId);
-        if (!s || !s.provider)
+        if (!s || (!s.provider && !s.onPaste))
             throw new DshModelError('no_session', L('登录会话不存在或已结束', 'Login session not found or finished'));
+        if (s.onPaste) {
+            try {
+                await s.onPaste(redirectUrl.trim());
+            }
+            catch (error) {
+                throw new DshModelError('callback_rejected', String(error.message ?? error));
+            }
+            return publicSession(s);
+        }
         const r = await (await this.mgmt()).oauthCallback(s.provider, redirectUrl.trim());
         if (r.status !== 'ok')
             throw new DshModelError('callback_rejected', r.error ?? 'callback rejected');
@@ -1165,6 +1174,53 @@ export class Daemon {
             startedAt: new Date().toISOString(),
             expiresAt: new Date(Date.now() + start.expiresInSec * 1000).toISOString(),
             abort: new AbortController(),
+        };
+        this.sessions.set(s.id, s);
+        void p
+            .loginWait({ timeoutMs: start.expiresInSec * 1000 })
+            .then(() => {
+            s.status = 'ok';
+            void this.checkinNow(false).catch(() => { });
+        })
+            .catch((error) => {
+            if (s.status === 'pending') {
+                s.status = 'error';
+                s.error = String(error.message ?? error);
+            }
+        });
+        s.abort.signal.addEventListener('abort', () => p.cancelLogin());
+        return publicSession(s);
+    }
+    /**
+     * 有道 LobsterAI 签到：浏览器打开门户登录页，授权码回调到本机 127.0.0.1 换令牌。
+     * 和 dsh-checkin-all 一样：本机时回调自动完成；VPS / 远程时浏览器打不开 127.0.0.1，
+     * 登录弹窗里把地址栏那一整条回调地址贴回来也能完成（校验 state 后换令牌）。
+     */
+    async startLobsteraiLogin() {
+        // 同一家只留一个进行中的登录：旧的先取消，免得旧会话的取消把新会话一起关了
+        for (const old of this.sessions.values())
+            if (old.source === 'lobsterai-checkin' && old.status === 'pending')
+                this.cancelSession(old.id);
+        const p = lobsteraiProvider(log_);
+        p.cancelLogin();
+        const start = (await p.loginStart().catch((error) => {
+            throw new DshModelError('login_failed', String(error.message ?? error));
+        }));
+        const s = {
+            id: `lob-${randomBytes(8).toString('hex')}`,
+            source: 'lobsterai-checkin',
+            kind: 'link',
+            status: 'pending',
+            needsPaste: this.ctx.mode === 'vps',
+            url: start.verificationUri,
+            startedAt: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + start.expiresInSec * 1000).toISOString(),
+            abort: new AbortController(),
+        };
+        s.onPaste = async (input) => {
+            const r = (await p.loginSubmit(input));
+            if (!r?.ok)
+                throw new Error(r?.message || 'callback rejected');
         };
         this.sessions.set(s.id, s);
         void p
@@ -2091,6 +2147,8 @@ export class Daemon {
                 return ok({ login: await this.startOfficeAceCheckinLogin() });
             if (method === 'POST' && path === '/checkin/codearts')
                 return ok({ login: await this.startCodeArtsLogin() });
+            if (method === 'POST' && path === '/checkin/lobsterai')
+                return ok({ login: await this.startLobsteraiLogin() });
             // 手动填的签到凭据（多账号）与自定义签到服务（设计 §14.30）
             if (method === 'GET' && path === '/checkin/manual')
                 return ok(await manualKinds());
@@ -2194,6 +2252,6 @@ function accountOf(c) {
     return String(c.email ?? c.account ?? c.label ?? c.name);
 }
 function publicSession(s) {
-    const { engineState: _e, provider: _p, before: _b, abort: _a, ...pub } = s;
+    const { engineState: _e, provider: _p, before: _b, abort: _a, onPaste: _o, ...pub } = s;
     return pub;
 }

@@ -88,7 +88,29 @@ function setManualIn(secrets, provider, entry) {
   return manual[provider] ?? null
 }
 
-const META = new Set(['id', 'name', 'savedAt', 'from', 'accounts'])
+/** 读 → 改 → 写某个服务的手动凭据（整段加锁）。fn 拿到一份可改的对象（没有就是 {}），
+ *  返回值原样带出；改完是空对象就把这个服务删掉。 */
+export async function editManual(provider, fn, env = process.env) {
+  return editSecrets(env, (secrets) => {
+    const checkin = { ...(secrets.checkin || {}) }
+    const manual = { ...(checkin.manual || {}) }
+    const entry = manual[provider] && typeof manual[provider] === 'object' ? { ...manual[provider] } : {}
+    const result = fn(entry)
+    if (Object.keys(entry).length) manual[provider] = entry
+    else delete manual[provider]
+    if (Object.keys(manual).length) checkin.manual = manual
+    else delete checkin.manual
+    if (Object.keys(checkin).length) secrets.checkin = checkin
+    else delete secrets.checkin
+    return result
+  })
+}
+
+/** 凭据字段里哪些不算「身份信息」 */
+const META = new Set(['id', 'name', 'savedAt', 'from', 'accounts', 'localRefreshed'])
+
+/** 账号数组之外允许留在 manual[provider] 里的服务附加字段（不随账号增删丢，如 lobsterai 的 localRefreshed） */
+const EXTRA_ENTRY_KEYS = ['localRefreshed']
 
 function nextId(list) {
   const used = new Set(list.map((a) => String(a && a.id)))
@@ -97,10 +119,9 @@ function nextId(list) {
   return String(n)
 }
 
-/** 某个服务的全部账号（老的单账号结构当成 1 个） */
-export async function listAccounts(provider, env = process.env) {
-  const entry = await getManual(provider, env)
-  if (!entry) return []
+/** 一个服务的手动凭据 → 账号数组（老的单账号扁平结构当成 1 个账号，不丢数据） */
+function accountsOf(entry) {
+  if (!entry || typeof entry !== 'object') return []
   if (Array.isArray(entry.accounts)) {
     return entry.accounts.filter((a) => a && typeof a === 'object').map((a, i) => ({ id: String(a.id || i + 1), name: a.name || '', ...a }))
   }
@@ -114,39 +135,74 @@ export async function listAccounts(provider, env = process.env) {
   return has ? [{ id: '1', name: entry.name || '', ...flat }] : []
 }
 
+/** 某个服务的全部账号（老的单账号结构当成 1 个） */
+export async function listAccounts(provider, env = process.env) {
+  return accountsOf(await getManual(provider, env))
+}
+
+/** 改某个服务的账号数组（整段加锁）：fn 改传进来的数组 */
+function editAccounts(provider, fn, env) {
+  return editSecrets(env, (secrets) => {
+    const checkin = { ...(secrets.checkin || {}) }
+    const manual = { ...(checkin.manual || {}) }
+    const list = accountsOf(manual[provider])
+    const result = fn(list)
+    const clean = list.filter((a) => a && typeof a === 'object').map((a, i) => ({ ...a, id: String(a.id || i + 1) }))
+    // 用 accounts 整体替换，同时清掉可能残留的老扁平字段；空了就整个删掉
+    // 服务自己的附加字段（如 lobsterai 的 localRefreshed）原样保留，别因为加了个账号就丢
+    if (clean.length) {
+      const extra = manual[provider] && typeof manual[provider] === 'object' ? manual[provider] : {}
+      const kept = {}
+      for (const k of EXTRA_ENTRY_KEYS) {
+        if (extra[k] !== undefined) kept[k] = extra[k]
+      }
+      manual[provider] = { ...kept, accounts: clean }
+    } else delete manual[provider]
+    if (Object.keys(manual).length) checkin.manual = manual
+    else delete checkin.manual
+    if (Object.keys(checkin).length) secrets.checkin = checkin
+    else delete secrets.checkin
+    return result
+  })
+}
+
 /** 覆盖写某个服务的全部账号；空数组 = 删掉这个服务的手动凭据 */
 export async function saveAccounts(provider, accounts, env = process.env) {
-  const list = (Array.isArray(accounts) ? accounts : []).filter((a) => a && typeof a === 'object').map((a, i) => ({ ...a, id: String(a.id || i + 1) }))
-  if (!list.length) {
-    await setManual(provider, null, env)
-    return []
-  }
-  await editSecrets(env, (secrets) => {
-    const checkin = { ...(secrets.checkin || {}) }
-    checkin.manual = { ...(checkin.manual || {}), [provider]: { accounts: list } }
-    secrets.checkin = checkin
-  })
-  return list
+  return editAccounts(provider, (list) => {
+    list.splice(0, list.length, ...(Array.isArray(accounts) ? accounts : []))
+    return list.filter((a) => a && typeof a === 'object').map((a, i) => ({ ...a, id: String(a.id || i + 1) }))
+  }, env)
 }
 
 /** 加一个账号；给了 id 就是更新那个 */
 export async function addAccount(provider, entry, env = process.env) {
-  const list = await listAccounts(provider, env)
-  const name = entry && entry.name ? String(entry.name).trim().slice(0, 24) : ''
-  const id = entry && entry.id ? String(entry.id) : nextId(list)
-  const idx = list.findIndex((a) => String(a.id) === id)
-  const record = { ...(idx >= 0 ? list[idx] : {}), ...entry, id, ...(name ? { name } : {}), savedAt: new Date().toISOString() }
-  if (idx >= 0) list[idx] = record
-  else list.push(record)
-  await saveAccounts(provider, list, env)
-  return record
+  return editAccounts(provider, (list) => {
+    const name = entry && entry.name ? String(entry.name).trim().slice(0, 24) : ''
+    const id = entry && entry.id ? String(entry.id) : nextId(list)
+    const idx = list.findIndex((a) => String(a.id) === id)
+    const record = { ...(idx >= 0 ? list[idx] : {}), ...entry, id, ...(name ? { name } : {}), savedAt: new Date().toISOString() }
+    if (idx >= 0) list[idx] = record
+    else list.push(record)
+    return record
+  }, env)
+}
+
+/** 只改一个账号的某几个字段（续期写回用：别的账号、名字都不动）。账号已经被删了就什么也不做，返回 false */
+export async function patchAccount(provider, id, patch, env = process.env) {
+  return editAccounts(provider, (list) => {
+    const a = list.find((x) => String(x.id) === String(id))
+    if (!a) return false
+    Object.assign(a, patch)
+    return true
+  }, env)
 }
 
 /** 删一个账号 */
 export async function removeAccount(provider, id, env = process.env) {
-  const list = await listAccounts(provider, env)
-  const next = list.filter((a) => String(a.id) !== String(id))
-  if (next.length === list.length) return false
-  await saveAccounts(provider, next, env)
-  return true
+  return editAccounts(provider, (list) => {
+    const i = list.findIndex((a) => String(a.id) === String(id))
+    if (i < 0) return false
+    list.splice(i, 1)
+    return true
+  }, env)
 }

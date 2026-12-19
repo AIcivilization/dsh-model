@@ -64,7 +64,7 @@ const ALLOWED = [
   ['GET', /^\/self$/],
   ['GET', /^\/failures$/],
   ['GET', /^\/checkin$/],
-  ['POST', /^\/checkin(\/auto|\/qoder|\/workbuddy|\/workbuddy-ai|\/doubao|\/doubao\/scan|\/officeace|\/codearts|\/custom|\/export|\/import|\/ignore|\/open-app)?$/],
+  ['POST', /^\/checkin(\/auto|\/qoder|\/workbuddy|\/workbuddy-ai|\/doubao|\/doubao\/scan|\/officeace|\/codearts|\/lobsterai|\/custom|\/export|\/import|\/ignore|\/open-app)?$/],
   ['DELETE', /^\/checkin\/qoder(\/[A-Za-z0-9_-]{1,40})?$/],
   ['DELETE', /^\/checkin\/(workbuddy|workbuddy-ai)\/[A-Za-z0-9_-]{1,80}$/],
   ['DELETE', /^\/checkin\/doubao\/[A-Za-z0-9_-]{1,40}$/],

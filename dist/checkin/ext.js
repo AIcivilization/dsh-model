@@ -1,8 +1,9 @@
 // checkin/ext.ts — 从 dsh-checkin-all 拷来的几家签到接到我们的签到框架上（设计 §14.28、§14.30）
 //
 // MiniMax Code、WPS 灵犀、百度 DuMate、AStudio：默认读本机 App 已有的登录，零配置。
-// 也能手动填凭据（多账号，VPS 上也能签）：灵犀、DuMate、AStudio、华为 CodeArts，以及用户自己加的签到服务。
+// 也能手动填凭据（多账号，VPS 上也能签）：灵犀、DuMate、AStudio、华为 CodeArts、有道 LobsterAI，以及用户自己加的签到服务。
 // 华为 CodeArts：浏览器登录换华为云临时 AK/SK（回调在本机），或手动填 AK/SK。
+// 有道 LobsterAI：本机桌面端已登录的自动只读它的 SQLite；也能在浏览器里授权（回调在本机，VPS 上把回调地址贴回来），或手动填令牌。
 // 自定义签到服务：一份 JSON 描述接口（可以让 dsh 的 AI 帮忙查），导入就多一项。
 // 本机装了 / 填了凭据才出现；结果映射：claimed → 签到成功，already_claimed / no_task → 今天已签，其余算失败（一小时后重试）。
 import { L } from '../i18n.js';
@@ -13,6 +14,7 @@ import { createCodeArtsProvider } from './ext/providers/codearts.js';
 import { createCustomProvider } from './ext/providers/custom.js';
 import { createDumateProvider } from './ext/providers/dumate.js';
 import { createLingxiProvider } from './ext/providers/lingxi.js';
+import { createLobsteraiProvider } from './ext/providers/lobsterai.js';
 import { createMinimaxProvider } from './ext/providers/minimax.js';
 import { createTeleAgentProvider } from './ext/providers/teleagent.js';
 import { createXiaohuanxiongProvider } from './ext/providers/xiaohuanxiong.js';
@@ -24,6 +26,7 @@ export const EXT_KINDS = [
     { id: 'codearts', label: () => L('华为 CodeArts', 'Huawei CodeArts'), app: () => 'CodeArts' },
     { id: 'xiaohuanxiong', label: () => L('商汤小浣熊', 'SenseTime Raccoon'), app: () => L('商汤小浣熊', 'SenseTime Raccoon') },
     { id: 'teleagent', label: () => L('中国电信 TeleAgent', 'China Telecom TeleAgent'), app: () => 'TeleAgent' },
+    { id: 'lobsterai', label: () => L('有道 LobsterAI', 'Youdao LobsterAI'), app: () => 'LobsterAI' },
 ];
 export const MANUAL_FIELDS = {
     lingxi: { label: () => L('WPS 灵犀', 'WPS Lingxi'), how: () => L('在浏览器打开 lingxi.wps.cn 并登录，开发者工具 → Application / 存储 → Cookies，复制 wps_sid 的值', 'Sign in at lingxi.wps.cn, then copy the wps_sid cookie value from the browser developer tools (Application → Cookies)'), fields: [{ key: 'wps_sid', label: 'wps_sid' }] },
@@ -32,6 +35,7 @@ export const MANUAL_FIELDS = {
     xiaohuanxiong: { label: () => L('商汤小浣熊', 'SenseTime Raccoon'), how: () => L('在浏览器打开 xiaohuanxiong.com 并登录，开发者工具 → Application / 存储 → Cookies → xiaohuanxiong.com，复制 xhx_token 的值（eyJ 开头的一长串）。它从登录起 30 天有效、不能续期，到期前签到结果里会提醒你重新复制', 'Sign in at xiaohuanxiong.com, then copy the xhx_token cookie value (a long string starting with eyJ) from the browser developer tools (Application → Cookies → xiaohuanxiong.com). It lasts 30 days from sign-in and cannot be renewed; the check-in result reminds you to copy it again before it expires'), fields: [{ key: 'xhx_token', label: 'xhx_token' }] },
     teleagent: { label: () => L('中国电信 TeleAgent', 'China Telecom TeleAgent'), how: () => L('在浏览器打开 agent.teleai.com.cn/teleagent 并登录，开发者工具 → Application / 存储 → Cookies → agent.teleai.com.cn，复制 x-token 的值。在网页上退出登录或登录过期后要重新复制一次', 'Sign in at agent.teleai.com.cn/teleagent, then copy the x-token cookie value from the browser developer tools (Application → Cookies → agent.teleai.com.cn). Copy it again after signing out there or when it expires'), fields: [{ key: 'x_token', label: 'x-token' }] },
     codearts: { label: () => L('华为 CodeArts', 'Huawei CodeArts'), how: () => L('华为云的临时访问密钥（AK/SK，可带 security token）。在本机用「登录」更省事；VPS 上可以填别处登录后拿到的这几项', 'Huawei Cloud temporary access keys (AK/SK, optionally a security token). Signing in is easier on this computer; on a VPS paste the keys from a sign-in elsewhere'), fields: [{ key: 'access_key_id', label: 'access_key_id' }, { key: 'secret_access_key', label: 'secret_access_key' }, { key: 'security_token', label: 'security_token', optional: true }] },
+    lobsterai: { label: () => L('有道 LobsterAI', 'Youdao LobsterAI'), how: () => L('本机装了 LobsterAI 桌面端并登录着会自动读，不用填；要加别的号，在签到卡片里点「登录有道 LobsterAI」最省事。也可以手动填：accessToken（30 天有效）和 refreshToken（180 天有效，可自动续期），来自桌面端 lobsterai.sqlite 的 auth_tokens 或别处登录后的令牌', 'If the LobsterAI desktop app is installed and signed in here it is read automatically, nothing to fill in. To add another account, "Sign in to Youdao LobsterAI" in the check-in card is easiest. You can also paste accessToken (valid 30 days) and refreshToken (valid 180 days, renews automatically) from the desktop app\'s lobsterai.sqlite auth_tokens or a sign-in elsewhere'), fields: [{ key: 'accessToken', label: 'accessToken' }, { key: 'refreshToken', label: 'refreshToken', optional: true }] },
 };
 let codearts;
 /** CodeArts 的登录要跨两次请求（开始 → 等回调），所以用同一个实例 */
@@ -39,10 +43,16 @@ export function codeartsProvider(log = () => { }) {
     codearts ??= createCodeArtsProvider({ log });
     return codearts;
 }
+let lobsterai;
+/** LobsterAI 的浏览器登录也要跨两次请求（开始 → 等回调 / 粘贴回调地址），所以用同一个实例 */
+export function lobsteraiProvider(log = () => { }) {
+    lobsterai ??= createLobsteraiProvider({ log });
+    return lobsterai;
+}
 async function providers(log) {
     // JS 里推断出的签名是 log: () => void，这里按实际用法（带一条消息）传
     const opts = { log };
-    const list = [createMinimaxProvider(opts), createLingxiProvider(opts), createDumateProvider(opts), createAstudioProvider(opts), codeartsProvider(log), createXiaohuanxiongProvider(opts), createTeleAgentProvider(opts)];
+    const list = [createMinimaxProvider(opts), createLingxiProvider(opts), createDumateProvider(opts), createAstudioProvider(opts), codeartsProvider(log), createXiaohuanxiongProvider(opts), createTeleAgentProvider(opts), lobsteraiProvider(log)];
     for (const def of await customServices())
         list.push(createCustomProvider(def, opts));
     return list;
@@ -72,7 +82,7 @@ export async function extCheckers(log = () => { }, ignored = new Set()) {
         if (ignored.has(p.id))
             continue;
         // 只能手动填凭据的（TeleAgent、小浣熊）：登录过期就重新填一份（§14.60）
-        const relogin = p.id === 'teleagent' || p.id === 'xiaohuanxiong' ? { relogin: { action: 'manual', kind: p.id } } : {};
+        const relogin = p.id === 'teleagent' || p.id === 'xiaohuanxiong' ? { relogin: { action: 'manual', kind: p.id } } : p.id === 'lobsterai' ? { relogin: { action: 'lobsterai' } } : {};
         out.push({ id: p.id, label: kind ? kind.label() : (custom.name || custom.short || p.id), ...relogin, ignoreKey: p.id, run: async () => mapExtResult(await p.run({ trigger: 'auto' })) });
     }
     return out;
@@ -86,6 +96,8 @@ export function extMissing(have) {
             return { id: k.id, label: k.label(), action: 'manual', reason: L('填一次浏览器里的登录（x-token），之后每天自动领「每日 100 积分」', 'paste the browser sign-in (x-token) once; it claims the daily 100 points every day after that') };
         if (k.id === 'codearts')
             return { id: k.id, label: k.label(), action: 'codearts', reason: L('浏览器登录华为云，或填 AK/SK', 'sign in to Huawei Cloud in the browser, or paste AK/SK') };
+        if (k.id === 'lobsterai')
+            return { id: k.id, label: k.label(), action: 'lobsterai', reason: L('本机装了 LobsterAI 桌面端并登录着会自动签；也可以点「+ 添加」在浏览器里授权一次，或手动填令牌', 'the LobsterAI desktop app signed in here is checked in automatically; you can also click "+ Add" to authorise in a browser, or paste a token') };
         return {
             id: k.id,
             label: k.label(),
