@@ -49,7 +49,7 @@ export type CheckinRelogin =
   | { action: 'app'; app: string; openable?: boolean }
   | { action: 'cli'; command: string; from?: string }
   | { action: 'workbuddy'; region?: 'cn' | 'intl' }
-  | { action: 'officeace' | 'doubao' | 'qoder' | 'source' }
+  | { action: 'lobsterai' | 'officeace' | 'doubao' | 'qoder' | 'source' }
   | { action: 'manual'; kind: string }
 
 /** 一家能签到的产品 */
@@ -112,6 +112,7 @@ export function checkinAdvice(itemId: CheckinId, message: string, relogin?: Chec
     if (id === 'doubao') return L('豆包登录过期：在豆包电脑版或浏览器里重新登录，再点签到卡片里的「+ 添加豆包 → 从本机自动读取」（会换成新的登录）', 'Doubao sign-in expired: sign in again in the Doubao app or a browser, then use "+ Add Doubao → Read from this computer" in the check-in card (it replaces the old sign-in)')
     if (id === 'trae') return L('Trae 登录过期：打开 Trae 重新登录一次；用的是 Trae CLI 的话，运行一次 trae-cli（它会自己续期）', 'Trae sign-in expired: open Trae and sign in again; with the Trae CLI, run trae-cli once (it renews the sign-in itself)')
     if (id === 'officeace') return L('OfficeAce（华为云）登录过期：在签到卡片里删掉它，再添加一次重新登录', 'The OfficeAce (Huawei Cloud) sign-in expired: remove it in the check-in card and add it again')
+    if (id === 'lobsterai') return L('LobsterAI 登录过期：在签到卡片里点「重新登录」在浏览器里授权一次（本机装了桌面端的话，在桌面端重新登录后下次签到会自动用上）；也可以删掉旧的再手动填令牌', 'LobsterAI sign-in expired: click "Sign in again" in the check-in card to authorise in a browser (if the desktop app is installed here, signing in there works for the next check-in too); or remove the old account and paste a token')
     if (id === 'teleagent') return L('TeleAgent 的登录失效（网页上退出登录、或过期了）：浏览器里重新登录 agent.teleai.com.cn，复制新的 x-token，在签到卡片里删掉旧的再填', 'The TeleAgent sign-in expired (signed out on the web, or it timed out): sign in at agent.teleai.com.cn again, copy the new x-token, then remove the old one in the check-in card and add it')
     if (id === 'xiaohuanxiong') return L('商汤小浣熊的登录失效（在别处退出登录、或太久没用）：浏览器里重新登录 xiaohuanxiong.com，复制新的 xhx_token（30 天有效），在签到卡片里删掉旧的再填', 'The SenseTime Raccoon sign-in expired (signed out elsewhere, or past its 30 days): sign in at xiaohuanxiong.com again, copy the new xhx_token, then remove the old one in the check-in card and add it')
     if (id === 'minimax' || id === 'lingxi' || id === 'dumate' || id === 'astudio') {

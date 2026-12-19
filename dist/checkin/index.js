@@ -51,6 +51,8 @@ export function checkinAdvice(itemId, message, relogin) {
             return L('Trae 登录过期：打开 Trae 重新登录一次；用的是 Trae CLI 的话，运行一次 trae-cli（它会自己续期）', 'Trae sign-in expired: open Trae and sign in again; with the Trae CLI, run trae-cli once (it renews the sign-in itself)');
         if (id === 'officeace')
             return L('OfficeAce（华为云）登录过期：在签到卡片里删掉它，再添加一次重新登录', 'The OfficeAce (Huawei Cloud) sign-in expired: remove it in the check-in card and add it again');
+        if (id === 'lobsterai')
+            return L('LobsterAI 登录过期：在签到卡片里点「重新登录」在浏览器里授权一次（本机装了桌面端的话，在桌面端重新登录后下次签到会自动用上）；也可以删掉旧的再手动填令牌', 'LobsterAI sign-in expired: click "Sign in again" in the check-in card to authorise in a browser (if the desktop app is installed here, signing in there works for the next check-in too); or remove the old account and paste a token');
         if (id === 'teleagent')
             return L('TeleAgent 的登录失效（网页上退出登录、或过期了）：浏览器里重新登录 agent.teleai.com.cn，复制新的 x-token，在签到卡片里删掉旧的再填', 'The TeleAgent sign-in expired (signed out on the web, or it timed out): sign in at agent.teleai.com.cn again, copy the new x-token, then remove the old one in the check-in card and add it');
         if (id === 'xiaohuanxiong')

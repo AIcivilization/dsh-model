@@ -4,7 +4,7 @@
 
 > 结论：**dsh-model 没有自有模型中转服务器，也没有遥测**。启用模型、登录、签到、远程访问或更新时，会连接下表中的服务；自定义来源还会连接用户填写的地址。对话会发送给你所选的模型上游，dsh-model 项目方不接收这些请求。
 >
-> 本清单按 **0.39.7** 的代码整理。免费目录会独立更新；来源与接口可能随上游变化。可以自己复核：
+> 本清单按 **0.39.8** 的代码整理。免费目录会独立更新；来源与接口可能随上游变化。可以自己复核：
 > `grep -rhoE "https?://[a-zA-Z0-9.-]+" src plugin/index.js | sort -u`
 
 ## 1. 本机
@@ -83,6 +83,7 @@
 | AStudio | `agent.xfyun.cn` |
 | 商汤小浣熊 | `xiaohuanxiong.com`（用你填的 xhx_token 取用户信息和积分明细；老的 refresh token 会先续期） |
 | 中国电信 TeleAgent | `agent.teleai.com.cn`（用你填的 x-token 看积分福利社、领每日积分、读余额） |
+| 有道 LobsterAI | `lobsterai-server.youdao.com`（活动位、签到状态、领取、令牌续期）、`lobsterai.youdao.com`（你在浏览器里登录授权；回调到本机 `127.0.0.1:<随机端口>/auth/callback`）；本机桌面端已登录时只读它的 `lobsterai.sqlite` |
 | OfficeAce（华为云） | `auth.huaweicloud.com`（你在浏览器里登录）、`agentarts.cn-southwest-2.myhuaweicloud.com`（取回登录）、`sts.cn-north-4.myhuaweicloud.com`（换临时密钥）、`officeace.cn-southwest-2.huaweicloud-agentarts.com`（领积分） |
 | 华为 CodeArts | `auth.huaweicloud.com`、`devcloud.cn-north-4.huaweicloud.com`（你在浏览器里登录，回调到本机 `127.0.0.1:8791`）、`snap-access.cn-north-4.myhuaweicloud.com`（换临时密钥、查积分、签到） |
 | 你自己加的签到服务 | 你导入的那份定义里写的地址（导入前页面会列出来让你确认） |

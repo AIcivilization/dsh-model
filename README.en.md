@@ -2,7 +2,7 @@
 
 # dsh-model
 
-**📅 Daily check-in credits claimed for you (12 products, plus your own) · 🆓 a free pool for eligible official API quotas · 🔁 one address for your models · 🧩 44 built-in sources plus custom endpoints**
+**📅 Daily check-in credits claimed for you (14 products, plus your own) · 🆓 a free pool for eligible official API quotas · 🔁 one address for your models · 🧩 44 built-in sources plus custom endpoints**
 
 Install once and all of this is taken care of. dsh gets a management page; without dsh, the command line does everything.
 
@@ -29,7 +29,7 @@ English · [中文](README.md)
 | Where it works | One OpenAI-compatible endpoint for dsh, editors, scripts and other devices |
 | Sources | **44 built-in sources**: free, subscription, local and pay as you go, plus custom endpoints |
 | Free quota | **Free pool** `free/auto`: eligible official free quotas combined, earlier resets and expirations first; quotas that may switch to paid stay out by default |
-| Check-in | 12 products plus custom services; supports multiple accounts and always-on VPS use |
+| Check-in | 14 products plus custom services; supports multiple accounts and always-on VPS use |
 | Transparency | No model relay server of our own or telemetry; network addresses are listed in the [egress list](docs/EGRESS.md) |
 
 ## 📅 1. Daily check-in: credits land on their own
@@ -51,6 +51,7 @@ English · [中文](README.md)
 | **Huawei CodeArts** | Click "+ Sign in to Huawei CodeArts" and sign in in the browser (the browser must be on this computer); paste AK/SK on a VPS | Check-in points |
 | **SenseTime Raccoon** | Paste the browser sign-in (the `xhx_token` cookie, valid 30 days; you are reminded to copy it again before it expires) | 300 credits a day; signing in that day keeps them for 7 days instead of 1 |
 | **China Telecom TeleAgent** | Paste the browser sign-in once (the `x-token` cookie on agent.teleai.com.cn); copy it again after signing out there | Claims the daily 100 points in the points club; they only work inside TeleAgent |
+| **Youdao LobsterAI** | Detected automatically (read-only) if the LobsterAI desktop app is installed and signed in here; or click "+ Sign in to Youdao LobsterAI" to authorise once in a browser (paste the callback address back on a VPS), or paste a token | Daily credits gift (100 credits a day) |
 | **Your own** | "+ Custom check-in service": copy the prompt so the dsh AI looks up the API, paste back its JSON, then paste the Cookie / token | Depends on the service |
 
 - **Automatic by default**: done at a random 5–55 minutes after midnight Beijing time; failures retry an hour later; if the computer was off, it catches up within a minute of starting.
@@ -58,7 +59,7 @@ English · [中文](README.md)
 - **Expired sign-ins are fixed in place**: a failed item has "Open Trae to sign in" (or the matching sign-in / paste-credentials button) and "Check in again" right next to it; for Trae it says which Trae app on this computer holds the expired sign-in. Any item can be stopped with "Stop" (no check-in offered, an old account, anything), and restored under Details.
 - **What else this machine can do**: the card lists the supported products not set up here yet, each with "+ Add".
 - **Move it to an always-on VPS**: "Copy check-in accounts to another machine" gives an encrypted text and a code to import on the VPS page (Qoder and Doubao; sign in to WorkBuddy and OfficeAce on the VPS itself, and Trae stays on the computer that has Trae).
-- **Several accounts**: each product can have more than one. In the check-in card's Details: "+ Add a WorkBuddy account" (approve through a link), "+ Add a WorkBuddy International account" (opens the international authorization page) and "+ Add another Qoder account"; several Trae installs are checked in once per account automatically.
+- **Several accounts**: each product can have more than one. In the check-in card's Details: "+ Add a WorkBuddy account" (approve through a link), "+ Add a WorkBuddy International account" (opens the international authorization page), "+ Sign in to Youdao LobsterAI" and "+ Add another Qoder account"; several Trae installs are checked in once per account automatically.
 - **Paste credentials, check in from a VPS**: Lingxi, DuMate, AStudio, CodeArts, Raccoon, TeleAgent and your custom services take a pasted Cookie / token under "+ Paste check-in credentials" (several accounts each), so the app does not have to be on that machine.
 - **Check-in only, credits untouched**: they stay on your account for use in each product's own app. Command line: `dsh-model checkin`.
 
