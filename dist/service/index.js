@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { currentBinary } from '../engine/install.js';
 import { PKG_ROOT } from '../util/pkg.js';
 import { launchd } from './launchd.js';
+import { resolveServiceNode } from './node-runtime.js';
 import { systemd } from './systemd.js';
 import { windowsService } from './windows.js';
 export const SERVICE_LABEL = 'com.dsh-model.engine';
@@ -17,31 +18,33 @@ export function serviceKind(ctx) {
         return 'windows';
     return ctx.platform === 'darwin' ? 'launchd' : 'systemd-user';
 }
-/** bridge 是 Node 进程：用当前 node 的绝对路径，加上本包的入口 */
-function bridgeProgram() {
-    return [process.execPath, join(PKG_ROOT, 'bin', 'dsh-model.js'), 'bridge', 'run'];
+/** bridge 是 Node 进程：用解析出的 Node 的绝对路径，加上本包的入口 */
+function bridgeProgram(runtime) {
+    return [runtime.path, join(PKG_ROOT, 'bin', 'dsh-model.js'), 'bridge', 'run'];
 }
 /**
  * bridge 进程的环境：DSH_MODEL_HOME；有代理时让 Node 的 fetch 走代理（NODE_USE_ENV_PROXY，Node ≥ 22.21），
  * 但国内版 WorkBuddy 的域名与本机回环直连。
  */
-export function bridgeEnv(ctx, proxy) {
+export function bridgeEnv(ctx, proxy, runtime = resolveServiceNode({ env: ctx.env, dshHome: ctx.dshHome })) {
     return {
         DSH_MODEL_HOME: ctx.paths.home,
-        // 从 dsh 桌面版的管理页一键安装时，process.execPath 是 DeepSeek Harness（Electron）：服务里也要让它当 Node 跑
-        ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+        // 只有退回 Electron 本体时才需要；独立 node 不设，免得服务看起来还像桌面版
+        ...(runtime.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
         ...(proxy ? { NODE_USE_ENV_PROXY: '1', HTTPS_PROXY: proxy, HTTP_PROXY: proxy, NO_PROXY: '127.0.0.1,localhost,::1,.tencent.com,.codebuddy.cn,.workbuddy.cn,.qq.com' } : {}),
     };
 }
 export function serviceFor(ctx, name = 'engine', proxy) {
     const kind = serviceKind(ctx);
+    const runtime = resolveServiceNode({ env: ctx.env, dshHome: ctx.dshHome });
     const label = name === 'engine' ? (kind === 'launchd' ? SERVICE_LABEL : UNIT_NAME) : kind === 'launchd' ? BRIDGE_LABEL : BRIDGE_UNIT;
     const common = {
-        program: name === 'engine' ? [currentBinary(ctx), '-config', ctx.paths.engineYaml] : bridgeProgram(),
+        program: name === 'engine' ? [currentBinary(ctx), '-config', ctx.paths.engineYaml] : bridgeProgram(runtime),
         workingDirectory: ctx.paths.home,
         stdoutPath: join(ctx.paths.home, `${name}.stdout.log`),
         home: ctx.paths.home,
-        ...(name === 'bridge' ? { env: bridgeEnv(ctx, proxy) } : {}),
+        runtime,
+        ...(name === 'bridge' ? { env: bridgeEnv(ctx, proxy, runtime) } : {}),
     };
     if (kind === 'windows')
         return windowsService({ ...common, label: name === 'engine' ? 'dsh-model-engine' : 'dsh-model-bridge', file: join(ctx.paths.home, 'services', `${name === 'engine' ? 'dsh-model-engine' : 'dsh-model-bridge'}.json`) });

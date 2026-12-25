@@ -20,6 +20,7 @@ import { exists } from '../util/fs.js'
 import { info, next, ok, skip, warn } from '../util/output.js'
 import { PKG_ROOT, pkgVersion } from '../util/pkg.js'
 import { takeAdminRequest } from '../service/admin.js'
+import { nodeChildEnv, resolveServiceNode } from '../service/node-runtime.js'
 
 const REGISTRY = 'https://registry.npmjs.org/dsh-model'
 
@@ -101,10 +102,11 @@ export async function selfUpdate(ctx: Ctx, opts: { to?: string } = {}): Promise<
     warn(`${(error as Error).message}${isDshModelError(error) && error.hint ? ` — ${error.hint}` : ''}`)
   }
 
-  // 3. 用新版本重装服务并重启
+  // 3. 用新版本重装服务并重启（从桌面版里跑时用独立 Node，别再用 DeepSeek Harness.exe）
   info(L('用新版本重装服务…', 'Reinstalling the services with the new version…'))
-  const code = await runInherit(process.execPath, [join(root, 'bin', 'dsh-model.js'), 'repair', '--lang', lang()], {
-    env: { ...process.env, ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) },
+  const runtime = resolveServiceNode({ env: ctx.env, dshHome: ctx.dshHome })
+  const code = await runInherit(runtime.path, [join(root, 'bin', 'dsh-model.js'), 'repair', '--lang', lang()], {
+    env: nodeChildEnv(runtime, process.env),
   })
   if (code !== 0) {
     warn(L(`repair 没有完成（退出码 ${code}）：执行 dsh-model repair 重试`, `repair did not finish (exit code ${code}); run dsh-model repair to retry`))
@@ -140,10 +142,11 @@ export async function adminRun(ctx: Ctx): Promise<number> {
   // repair 就是重跑 setup（幂等，什么缺了补什么；比 repair 命令能修的多）
   const args = req.action === 'update' ? ['update'] : req.action === 'repair' ? ['setup', '--skip-dsh-plugin'] : ['uninstall', '--yes', '--remove-plugin', ...(req.keepAuth ? ['--keep-auth'] : [])]
   const code = await new Promise<number>((resolve) => {
-    const child = spawn(process.execPath, [join(PKG_ROOT, 'bin', 'dsh-model.js'), ...args, '--lang', req.lang ?? 'zh'], {
+    const runtime = resolveServiceNode({ env: process.env, dshHome: ctx.dshHome })
+    const child = spawn(runtime.path, [join(PKG_ROOT, 'bin', 'dsh-model.js'), ...args, '--lang', req.lang ?? 'zh'], {
       stdio: ['ignore', out, out],
       windowsHide: true,
-      env: { ...process.env, NO_COLOR: '1', NODE_NO_WARNINGS: '1' },
+      env: { ...nodeChildEnv(runtime, process.env), NO_COLOR: '1', NODE_NO_WARNINGS: '1' },
     })
     child.on('error', () => resolve(-1))
     child.on('exit', (c) => resolve(c ?? -1))

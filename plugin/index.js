@@ -14,6 +14,7 @@ import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chooseHome, uninstalledMarkers } from '../dist/home.js'
+import { resolveServiceNode } from '../dist/service/node-runtime.js'
 
 /** 本包根目录：插件就是完整的 dsh-model 包，自带命令行 */
 const PKG_ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -153,6 +154,12 @@ function check(req, token, needToken = true) {
 
 const exists = (p) => access(p).then(() => true, () => false)
 
+/** 从桌面版里起的命令行也用独立 Node：别用 DeepSeek Harness.exe，Windows 上会挡住桌面版自动更新（issue #10） */
+function cliNode() {
+  const runtime = resolveServiceNode({ env: process.env })
+  return { cmd: runtime.path, env: runtime.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {} }
+}
+
 /** 从页面一键执行 setup / repair（只在本机模式：VPS 上要 root，页面只给命令）。同一时间只跑一个 */
 /** 一键安装 / 修复的进度：页面每秒来取一次新输出 */
 let job = null
@@ -160,10 +167,11 @@ function startCli(action, args, { env = {}, onExit } = {}) {
   if (job && job.running) return job
   job = { action, running: true, output: '', code: null, startedAt: Date.now() }
   const current = job
-  const child = spawn(process.execPath, [join(PKG_ROOT, 'bin/dsh-model.js'), ...args], {
+  const node = cliNode()
+  const child = spawn(node.cmd, [join(PKG_ROOT, 'bin/dsh-model.js'), ...args], {
     windowsHide: true,
-    // dsh 桌面版可能跑在 Electron 里：让它当普通 Node 用
-    env: { ...process.env, ...env, ELECTRON_RUN_AS_NODE: '1', NO_COLOR: '1', FORCE_COLOR: '0' },
+    // 退回 Electron 本体时才需要 ELECTRON_RUN_AS_NODE=1（见 dist/service/node-runtime.js）
+    env: { ...process.env, ...env, ...node.env, NO_COLOR: '1', FORCE_COLOR: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   const add = (b) => { current.output = (current.output + b.toString().replace(/\x1b\[[0-9;]*m/g, '')).slice(-20000) }
@@ -180,9 +188,10 @@ function startCli(action, args, { env = {}, onExit } = {}) {
 function runCli(args, env = {}) {
   return new Promise((resolve) => {
     let output = ''
-    const child = spawn(process.execPath, [join(PKG_ROOT, 'bin/dsh-model.js'), ...args], {
+    const node = cliNode()
+    const child = spawn(node.cmd, [join(PKG_ROOT, 'bin/dsh-model.js'), ...args], {
       windowsHide: true,
-      env: { ...process.env, ...env, ELECTRON_RUN_AS_NODE: '1', NO_COLOR: '1', FORCE_COLOR: '0' },
+      env: { ...process.env, ...env, ...node.env, NO_COLOR: '1', FORCE_COLOR: '0' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     const add = (b) => { output = (output + b.toString()).slice(-4000) }
