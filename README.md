@@ -251,6 +251,7 @@ dsh · 编辑器 · 脚本 ──Bearer key──▶ 引擎 127.0.0.1:8317/v1（
 - [@a4you2163](https://github.com/a4you2163)：数据跟着 DSH 走（便携版、不占 C 盘），加导出 / 导入配置（[#7](https://github.com/AIcivilization/dsh-model/issues/7)）
 - [@Simon404Error](https://github.com/Simon404Error)：「不再签」「打开 App 重新登录」被插件放行名单挡住，附了定位、补丁和验证（[#8](https://github.com/AIcivilization/dsh-model/issues/8)）
 - [@peng533-w](https://github.com/peng533-w) 建议按来源分组和搜索免费池模型，支持批量加入和移出（[#9](https://github.com/AIcivilization/dsh-model/issues/9)）
+- [@MarissaHeloise](https://github.com/MarissaHeloise)：Windows 上 dsh-model 服务占用 `DeepSeek Harness.exe` 阻塞 DSH 桌面版自动更新，附了完整取证和修复建议（[#10](https://github.com/AIcivilization/dsh-model/issues/10)）
 
 有问题或建议，欢迎 [提 issue](https://github.com/AIcivilization/dsh-model/issues)。
 

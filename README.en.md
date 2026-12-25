@@ -251,6 +251,7 @@ Thanks to the people whose reports made dsh-model better:
 - [@a4you2163](https://github.com/a4you2163): data lives with DSH (portable-friendly, off the system drive), plus settings export / import ([#7](https://github.com/AIcivilization/dsh-model/issues/7))
 - [@Simon404Error](https://github.com/Simon404Error): "Stop checking in" and "Open the app to sign in" blocked by the plugin allow list, with the diagnosis, a patch and verification ([#8](https://github.com/AIcivilization/dsh-model/issues/8))
 - [@peng533-w](https://github.com/peng533-w) suggested grouping and searching free pool models by source and adding or removing multiple models at once ([#9](https://github.com/AIcivilization/dsh-model/issues/9))
+- [@MarissaHeloise](https://github.com/MarissaHeloise): dsh-model services on Windows held `DeepSeek Harness.exe` and blocked DSH desktop auto-updates, with full diagnosis and a suggested fix ([#10](https://github.com/AIcivilization/dsh-model/issues/10))
 
 Questions or ideas are welcome as [issues](https://github.com/AIcivilization/dsh-model/issues).
 
