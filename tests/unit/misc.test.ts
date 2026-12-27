@@ -8,6 +8,9 @@ import { defaultConfig } from '../../src/state.js'
 import { getUpstream } from '../../src/upstreams.js'
 import { redactKey } from '../../src/util/redact.js'
 import YAML from 'yaml'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { PKG_ROOT } from '../../src/util/pkg.js'
 import { tempCtx } from './helpers.js'
 
 describe('versions', () => {
@@ -44,6 +47,14 @@ describe('engine config', () => {
     expect(doc.management['allow-remote']).toBe(false)
     expect(doc.access['api-keys']).toEqual([a.key])
     expect(doc.oauth['auth-dir']).toBe(ctx.paths.auth)
+    expect(doc.models.catalog).toBe(join(PKG_ROOT, 'engine-model-catalog.json'))
+    expect(existsSync(doc.models.catalog)).toBe(true)
+    const catalog = JSON.parse(readFileSync(doc.models.catalog, 'utf8')) as { kimi: { id: string; context_length: number; max_completion_tokens: number; thinking: { zero_allowed: boolean; levels: string[] } }[] }
+    expect(catalog.kimi.find((model) => model.id === 'kimi-k3.2-flash')).toMatchObject({
+      context_length: 1048576,
+      max_completion_tokens: 65536,
+      thinking: { zero_allowed: false, levels: ['low', 'high', 'max'] },
+    })
   })
 })
 
