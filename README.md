@@ -244,6 +244,7 @@ dsh · 编辑器 · 脚本 ──Bearer key──▶ 引擎 127.0.0.1:8317/v1（
 
 感谢提出问题、帮 dsh-model 变得更好的朋友：
 
+- [@389377616](https://github.com/389377616) 在 Android dsh-go 上定位了无 systemd 时服务无法自启的问题，并提供了复现步骤和修复建议（[#13](https://github.com/AIcivilization/dsh-model/issues/13)）
 - [@jf888123](https://github.com/jf888123)：dsh 里调推理强度（[#1](https://github.com/AIcivilization/dsh-model/issues/1)）
 - [@sirius0427](https://github.com/sirius0427)：Ollama / LM Studio 装在别的机器上时可改地址（[#2](https://github.com/AIcivilization/dsh-model/issues/2)）
 - [@boyingliu01](https://github.com/boyingliu01)：Trae 签到认 Trae CLI 的登录，附了定位和补丁（[#3](https://github.com/AIcivilization/dsh-model/issues/3)）

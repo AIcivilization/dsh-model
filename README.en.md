@@ -244,6 +244,7 @@ See the [design doc](docs/DESIGN.md) (Chinese).
 
 Thanks to the people whose reports made dsh-model better:
 
+- [@389377616](https://github.com/389377616) identified the startup issue on Android dsh-go without systemd and provided reproduction steps and a suggested fix ([#13](https://github.com/AIcivilization/dsh-model/issues/13))
 - [@jf888123](https://github.com/jf888123): reasoning effort in dsh ([#1](https://github.com/AIcivilization/dsh-model/issues/1))
 - [@sirius0427](https://github.com/sirius0427): configurable address for Ollama / LM Studio on another machine ([#2](https://github.com/AIcivilization/dsh-model/issues/2))
 - [@boyingliu01](https://github.com/boyingliu01): Trae check-in reads the Trae CLI sign-in, with the diagnosis and a patch ([#3](https://github.com/AIcivilization/dsh-model/issues/3))
