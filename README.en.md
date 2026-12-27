@@ -250,6 +250,7 @@ See the [design doc](docs/DESIGN.md) (Chinese).
 
 Thanks to the people whose reports made dsh-model better:
 
+- [@389377616](https://github.com/389377616) identified the startup issue on Android dsh-go without systemd and provided reproduction steps and a suggested fix ([#13](https://github.com/AIcivilization/dsh-model/issues/13))
 - [@jf888123](https://github.com/jf888123): reasoning effort in dsh ([#1](https://github.com/AIcivilization/dsh-model/issues/1))
 - [@sirius0427](https://github.com/sirius0427): configurable address for Ollama / LM Studio on another machine ([#2](https://github.com/AIcivilization/dsh-model/issues/2))
 - [@boyingliu01](https://github.com/boyingliu01): Trae check-in reads the Trae CLI sign-in, with the diagnosis and a patch ([#3](https://github.com/AIcivilization/dsh-model/issues/3))
@@ -259,7 +260,6 @@ Thanks to the people whose reports made dsh-model better:
 - [@peng533-w](https://github.com/peng533-w) suggested grouping and searching free pool models by source and adding or removing multiple models at once ([#9](https://github.com/AIcivilization/dsh-model/issues/9))
 - [@MarissaHeloise](https://github.com/MarissaHeloise): dsh-model services on Windows held `DeepSeek Harness.exe` and blocked DSH desktop auto-updates, with full diagnosis and a suggested fix ([#10](https://github.com/AIcivilization/dsh-model/issues/10))
 - [@stephenlzc](https://github.com/stephenlzc): reported the missing Kimi K3.2 Flash model and provided native Kimi Code API reproduction details ([#11](https://github.com/AIcivilization/dsh-model/issues/11))
-- [@389377616](https://github.com/389377616) identified the startup issue on Android dsh-go without systemd and provided reproduction steps and a suggested fix ([#13](https://github.com/AIcivilization/dsh-model/issues/13))
 
 Questions or ideas are welcome as [issues](https://github.com/AIcivilization/dsh-model/issues).
 
