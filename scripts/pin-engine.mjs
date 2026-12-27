@@ -2,7 +2,7 @@
 // 开发用：把引擎锁定到指定版本，生成 engine-manifest.json
 // Dev only: pin the engine to a version and write engine-manifest.json
 //
-// 用法 / Usage: node scripts/pin-engine.mjs 8.0.13
+// 用法 / Usage: node scripts/pin-engine.mjs 8.1.38
 // sha256 取自上游发布的 checksums.txt，写进仓库后安装时只信任仓库里的值
 // sha256 comes from the upstream checksums.txt; at install time only the value in the repo is trusted
 

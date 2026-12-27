@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { chooseHome, dshHomeFromPkgRoot, resolveDshHome, uninstalledMarkers } from '../../src/home.js'
 import { moveDir, moveHomeIfNeeded, rebaseJsonPaths } from '../../src/home-move.js'
@@ -11,30 +11,34 @@ import { tempCtx } from './helpers.js'
 
 describe('数据目录跟着 DSH 走（§14.58）', () => {
   it('从插件所在位置认出 DSH 的数据目录', () => {
-    expect(dshHomeFromPkgRoot('/Users/a/.dsh/profiles/desktop/node_modules/dsh-model')).toBe('/Users/a/.dsh')
-    expect(dshHomeFromPkgRoot('/Users/a/.dsh/profiles/desktop/node_modules/.pnpm/dsh-model@1.0.0/node_modules/dsh-model')).toBe('/Users/a/.dsh')
+    const data = resolve('Users', 'a', '.dsh')
+    const modules = join(data, 'profiles', 'desktop', 'node_modules')
+    expect(dshHomeFromPkgRoot(join(modules, 'dsh-model'))).toBe(data)
+    expect(dshHomeFromPkgRoot(join(modules, '.pnpm', 'dsh-model@1.0.0', 'node_modules', 'dsh-model'))).toBe(data)
     expect(dshHomeFromPkgRoot('D:\\DSH\\data\\profiles\\desktop\\node_modules\\dsh-model')).toBe('D:\\DSH\\data')
     expect(dshHomeFromPkgRoot('/usr/lib/node_modules/dsh-model')).toBeNull()
   })
 
   it('DSH_HOME 优先，其次插件位置，最后 ~/.dsh', () => {
-    const pkg = '/p/.dsh/profiles/desktop/node_modules/dsh-model'
-    expect(resolveDshHome({ DSH_HOME: '/x' }, pkg, '/u')).toBe('/x')
-    expect(resolveDshHome({}, pkg, '/u')).toBe('/p/.dsh')
-    expect(resolveDshHome({}, '/usr/lib/node_modules/dsh-model', '/u')).toBe('/u/.dsh')
+    const pkg = resolve('p/.dsh/profiles/desktop/node_modules/dsh-model')
+    const user = resolve('u')
+    expect(resolveDshHome({ DSH_HOME: resolve('x') }, pkg, user)).toBe(resolve('x'))
+    expect(resolveDshHome({}, pkg, user)).toBe(resolve('p/.dsh'))
+    expect(resolveDshHome({}, '/usr/lib/node_modules/dsh-model', user)).toBe(join(user, '.dsh'))
   })
 
   it('新位置 / 老位置 / 明说的', () => {
-    const pkg = '/usr/lib/node_modules/dsh-model'
-    const none = () => false
-    expect(chooseHome({}, { pkgRoot: pkg, userHome: '/u', exists: none })).toMatchObject({ home: '/u/.dsh/dsh-model', pendingMove: false })
-    const legacyOnly = (p: string) => p === '/u/.dsh-model'
-    expect(chooseHome({}, { pkgRoot: pkg, userHome: '/u', exists: legacyOnly })).toMatchObject({ home: '/u/.dsh-model', target: '/u/.dsh/dsh-model', pendingMove: true })
-    const both = (p: string) => p === '/u/.dsh-model' || p === '/u/.dsh/dsh-model'
-    expect(chooseHome({}, { pkgRoot: pkg, userHome: '/u', exists: both })).toMatchObject({ home: '/u/.dsh/dsh-model', pendingMove: false })
-    expect(chooseHome({ DSH_MODEL_HOME: '/z' }, { pkgRoot: pkg, userHome: '/u', exists: legacyOnly })).toMatchObject({ home: '/z', pendingMove: false, explicit: true })
-    expect(chooseHome({}, { pkgRoot: pkg, userHome: '/u', vps: true, exists: none })).toMatchObject({ home: '/home/dsh/.dsh-model', pendingMove: false })
-    expect(uninstalledMarkers(chooseHome({}, { pkgRoot: pkg, userHome: '/u', exists: none }))).toEqual(['/u/.dsh/dsh-model.uninstalled', '/u/.dsh-model.uninstalled'])
+    const opts = { pkgRoot: resolve('lib/node_modules/dsh-model'), userHome: resolve('u'), exists: () => false }
+    const target = join(opts.userHome, '.dsh', 'dsh-model')
+    const legacy = join(opts.userHome, '.dsh-model')
+    const legacyOnly = (p: string) => p === legacy
+    const both = (p: string) => p === legacy || p === target
+    expect(chooseHome({}, opts)).toMatchObject({ home: target, pendingMove: false })
+    expect(chooseHome({}, { ...opts, exists: legacyOnly })).toMatchObject({ home: legacy, target, pendingMove: true })
+    expect(chooseHome({}, { ...opts, exists: both })).toMatchObject({ home: target, pendingMove: false })
+    expect(chooseHome({ DSH_MODEL_HOME: resolve('z') }, { ...opts, exists: legacyOnly })).toMatchObject({ home: resolve('z'), pendingMove: false, explicit: true })
+    expect(chooseHome({}, { ...opts, vps: true })).toMatchObject({ home: join('/home/dsh', '.dsh-model'), pendingMove: false })
+    expect(uninstalledMarkers(chooseHome({}, opts))).toEqual([`${target}.uninstalled`, `${legacy}.uninstalled`])
   })
 
   it('台账里的路径跟着改', () => {
@@ -63,9 +67,11 @@ describe('数据目录跟着 DSH 走（§14.58）', () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-model-move-'))
     await mkdir(join(root, 'a'))
     await mkdir(join(root, 'b'))
+    await writeFile(join(root, 'a', 'keep'), 'original')
     await writeFile(join(root, 'b', 'keep'), '1')
     await expect(moveDir(join(root, 'a'), join(root, 'b'))).rejects.toThrow()
-    expect(existsSync(join(root, 'b', 'keep'))).toBe(true)
+    expect(await readFile(join(root, 'a', 'keep'), 'utf8')).toBe('original')
+    expect(await readFile(join(root, 'b', 'keep'), 'utf8')).toBe('1')
   })
 })
 

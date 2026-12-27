@@ -284,11 +284,12 @@ dsh 走本机回环，引擎不暴露任何端口。dsh-vps 已经负责浏览�
 引擎优先随 npm 一起装（国内免代理），装不到再从 GitHub Release 下载：
 
 - 仓库内维护 `engine-manifest.json`：`{ version, assets: { "darwin-aarch64": { url, sha256 }, "linux-amd64": {...}, ... } }`（键是上游发布包的 os-arch 命名）；
-- **分平台 npm 包（2026-11-02 加，解决国内装不了）**：引擎按平台拆成 `dsh-model-engine-<process.platform>-<process.arch>`（darwin-arm64、linux-x64、win32-x64…），包里就是解压好的二进制，package.json 带 `os`/`cpu`（npm 只装当前平台那一个）、`engineVersion`、`engineSha256`。dsh-model 把这 6 个包列为 **optionalDependencies**，钉在引擎版本（如 8.0.13，不是 dsh-model 的版本）。
+- **分平台 npm 包（2026-11-02 加，解决国内装不了）**：引擎按平台拆成 `dsh-model-engine-<process.platform>-<process.arch>`（darwin-arm64、linux-x64、win32-x64…），包里就是解压好的二进制，package.json 带 `os`/`cpu`（npm 只装当前平台那一个）、`engineVersion`、`engineSha256`。dsh-model 把这 6 个包列为 **optionalDependencies**，钉在引擎版本（当前 8.1.38，不是 dsh-model 的版本）。
   - 插件市场装 dsh-model 走 npm，npm 国内有镜像，引擎就跟着下来了，`setup` 不碰 GitHub；
   - `installVersion` 先用 `localEngineBinary()`（`createRequire` 从本包解析平台包）找到二进制，校验 `engineSha256` 后拷进 `engine/versions/<ver>/`；找不到（没发布 / 老环境 / 设了 `DSH_MODEL_ENGINE_ARCHIVE`）才回退下载；
   - optionalDependencies 装不上不报错（npm 容忍），自然回退，所以可以只发常用平台，其余照旧下载；
   - 包的版本 = 引擎版本，引擎很少换，平时发 dsh-model 不用重发这些包；换引擎时跑 `scripts/build-engine-packages.mjs`（按 manifest 下载、校验、裁出二进制）再 `scripts/publish-engine-packages.sh` 逐个发布。
+- CLIProxyAPI 模型目录随包携带为 `engine-model-catalog.json`，由 `scripts/update-engine-model-catalog.mjs` 从 `router-for-me/models` 同步并补充暂未合入上游的模型。引擎配置通过 `models.catalog` 指向这份完整快照；目录变更需要随 dsh-model 发布。
 - 下载路径：**sha256 校验（对 manifest），不匹配直接失败** → 解压到 `engine/versions/<ver>/` → 切换 `current`；
 - **不使用 npm postinstall**，`npm i -g` 只装 dsh-model 和当前平台的引擎包；
 - 检测到本机已有 CLIProxyAPI 实例占用端口时，不复用也不接管，端口顺延并提示；
@@ -303,12 +304,15 @@ dsh 走本机回环，引擎不暴露任何端口。dsh-vps 已经负责浏览�
 | 模式 | 机制 | 文件 |
 |---|---|---|
 | local / macOS | launchd 用户 agent，`KeepAlive` | `~/Library/LaunchAgents/com.dsh-model.engine.plist` |
-| local / Linux | systemd user unit + linger | `~/.config/systemd/user/dsh-model-engine.service` |
+| local / Linux 有用户级 systemd | systemd user unit + linger | `~/.config/systemd/user/dsh-model-engine.service` |
+| local / Linux 无用户级 systemd | 独立进程，插件启动时及每 2 分钟巡检 | `<home>/services/{engine,bridge}.pid` |
 | vps（检测到 `/opt/dsh-vps`） | systemd 系统 unit，`User=dsh` | `/etc/systemd/system/dsh-model-engine.service` |
 
 - 服务执行 `engine/current/cli-proxy-api -config <绝对路径>/engine.yaml`。必须写绝对路径，因为引擎默认读工作目录下的配置。
 - vps 模式要 `sudo dsh-model setup`：注册系统服务和修改 Caddy 都需要 root。引擎以 dsh 用户身份运行，home 在 `/home/dsh/.dsh-model`，dsh-model 写出的文件全部 chown 为 dsh:dsh。
-- local/Linux 模式下，setup 会检查 linger，没开就提示用户执行 `sudo loginctl enable-linger $USER`。
+- Linux 本机用 `systemctl --user is-system-running` 探测用户管理器。`degraded` 仍走 systemd 并检查 linger。没有命令、用户总线不可用或返回 `offline` 时，setup、repair 和插件共用独立进程管理器（[#13](https://github.com/AIcivilization/dsh-model/issues/13)）。
+- 插件从 `engine.yaml` 和 `bridge.json` 读取端口，分别检查引擎 `/healthz` 和带鉴权的 bridge `/status`。缺失时持锁复查，跳过手动停服、已卸载或端口冲突的服务。停进程前用 `/proc/<pid>/environ` 核对启动时生成的随机标识，防止误停复用 PID 的其他程序。
+- `DSH_MODEL_SERVICE=none` 下独立 CLI 跳过服务安装，Linux 插件及它启动的安装任务直接管理子进程。设置 `DSH_MODEL_NO_AUTO_SETUP=1` 可关闭插件自动安装、升级和巡检。
 - 命令：`service install|start|stop|restart|status|uninstall`。`status` 会比对 `state.json` 和服务实际状态，不一致时建议执行 `dsh-model repair`。
 
 ## 9.1 界面语言（中英双语）
@@ -521,7 +525,7 @@ dsh-model 只是转接口，不产出额度：一个来源能不能用，取决�
 - **更新**（`dsh-model update`）：npm 全局装的就 `npm install -g`，从页面一键安装的随插件更新 → `dsh plugin add dsh-model@<版本>`（沿用 profile 原来的 pnpm 仓库，否则报 ERR_PNPM_UNEXPECTED_STORE）→ 用新版本执行 `repair` 重写服务。插件换不成只警告，服务照样重装。
 - **卸载**：`uninstall --yes --remove-plugin`，连用户自己从市场装的插件也移除。
 - **dsh-vps 上**：守护进程以 dsh 用户运行，没有 root。setup（root）装一个 systemd path 单元 `dsh-model-admin.path`：守护进程往 `<home>/admin/request` 写请求单，systemd 以 root 运行 `dsh-model admin-run`。它先删请求单，再只执行 `update` 或 `uninstall` 两件事，其他一律拒绝。卸载时一并移除这个单元。
-- 更新和卸载都会重启或移除守护进程本身，所以由守护进程起一个脱离进程组的独立进程来执行（Linux 用 `systemd-run --user`）。页面轮询 `/self` 显示进度。
+- 更新和卸载都会重启或移除守护进程本身，所以由守护进程起一个脱离进程组的独立进程来执行（Linux 有用户级 systemd 时用 `systemd-run --user`）。页面轮询 `/self` 显示进度。
 - 插件安装改为从 npm 装同一版本（以前用 `link:` 指到 npm 全局目录，VPS 上那个目录归 root，之后从市场装就报 EACCES）。
 
 ### 14.10 本机模型（Ollama、LM Studio）
@@ -542,7 +546,7 @@ dsh-model 只是转接口，不产出额度：一个来源能不能用，取决�
 | 引擎发布包 | `tar.gz`，系统 `tar -xzf` | `zip`，用 `System32\tar.exe`（Windows 10 1803 起自带的 bsdtar，认 zip；写全路径，免得用到 Git Bash 的 GNU tar）。程序是 `cli-proxy-api.exe` |
 | 版本切换 `current` | 相对软链 + rename | 目录联接（junction，不需要管理员），先删旧的再建 |
 | 后台服务 | launchd / systemd | 当前用户的 Run 键（`HKCU\…\Run`）登录后启动 `wscript` + 隐藏窗口的 `.vbs`（存成 UTF-16LE，中文路径不乱码）→ `dsh-model service supervise <spec.json>` 用 `windowsHide` 拉起真正的程序，退出了隔几秒重拉（太频繁就拉长到 60 秒）。pid 写在 `services/<label>.pid`，停止用 `taskkill /T /F` |
-| 更新 / 卸载任务 | detached 子进程（Linux 用 systemd-run） | 先起一个只活几毫秒的中转进程，由它拉起任务后退出：任务的父进程不在了，`taskkill /T` 守护进程时不会把它带走。工作目录放在用户主目录 |
+| 更新 / 卸载任务 | detached 子进程（Linux 有用户级 systemd 时用 systemd-run） | 先起一个只活几毫秒的中转进程，由它拉起任务后退出：任务的父进程不在了，`taskkill /T` 守护进程时不会把它带走。工作目录放在用户主目录 |
 | dsh 命令行 | `Resources/runtime/cli/bin/dsh` | `DeepSeek Harness.exe` + `ELECTRON_RUN_AS_NODE=1` 运行 `resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js`（Mac 启动脚本做的就是这件事）；位置依次找：正在运行的桌面版、`%LOCALAPPDATA%\Programs`、Program Files。版本用 `--version` 问它 |
 | 系统代理 | `scutil --proxy` | 注册表 `Internet Settings` 的 `ProxyEnable` / `ProxyServer`（Clash 等"系统代理"写在这里），两种写法都认 |
 | `.cmd` 程序 | — | `npm.cmd` 等经 `cmd.exe` 调（Node 18.20 / 20.12 起直接 spawn 会 EINVAL），参数统一加引号 |

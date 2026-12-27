@@ -6,7 +6,7 @@ import { DshModelError } from '../errors.js'
 import { L } from '../i18n.js'
 import { bridgeHealthy } from '../integrations/workbuddy.js'
 import type { All } from '../ops.js'
-import { serviceFor } from '../service/index.js'
+import { installService, serviceFor } from '../service/index.js'
 import { ok, skip } from '../util/output.js'
 import { findFreePort, isPortFree } from '../util/port.js'
 
@@ -22,8 +22,7 @@ export async function ensureDaemon(ctx: Ctx, all: All, opts: { restart?: boolean
     return
   }
   const svc = serviceFor(ctx, 'bridge', all.config.proxy)
-  await svc.install()
-  if (opts.restart !== false) await svc.restart()
+  await installService(svc, opts.restart !== false)
   all.state.bridgeService = { kind: svc.kind, file: svc.spec.file, label: svc.spec.label }
   const deadline = Date.now() + 15_000
   while (Date.now() < deadline && !(await bridgeHealthy(cfg.port, cfg.secret))) await new Promise((r) => setTimeout(r, 300))

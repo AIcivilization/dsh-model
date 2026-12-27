@@ -13,7 +13,7 @@ Install once and all of this is taken care of. dsh gets a management page; witho
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-%E2%89%A5%200.2.0--rc.2-4176E6" alt="DeepSeek Harness ≥ 0.2.0-rc.2">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue" alt="Platform: Windows / macOS / Linux">
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933?logo=node.js&logoColor=white" alt="Node ≥ 20">
-  <a href="https://github.com/router-for-me/CLIProxyAPI"><img src="https://img.shields.io/badge/engine-CLIProxyAPI%208.0.13-555" alt="Engine: CLIProxyAPI 8.0.13"></a>
+  <a href="https://github.com/router-for-me/CLIProxyAPI"><img src="https://img.shields.io/badge/engine-CLIProxyAPI%208.1.38-555" alt="Engine: CLIProxyAPI 8.1.38"></a>
 </p>
 
 English · [中文](README.md)
@@ -127,6 +127,12 @@ On a dsh-vps server, use `sudo dsh-model setup`. On Windows, run it in a normal 
 2. starts dsh-model's daemon (the management page, check-in and sign-ins run on it). Setup asks for no keys: for a free source we suggest **SiliconFlow** (reachable from China) or **Gemini** (if you can reach Google), added from the management page. WorkBuddy is used for check-in only; its models are not connected to dsh by default;
 3. installs the management page into dsh and syncs the models into dsh;
 4. on a VPS, also opens a public address `https://<dsh's domain>:9443/v1` (or `<IP>.sslip.io` when there is no domain).
+
+### Linux without systemd
+
+Run `dsh-model setup` as usual in Ubuntu on Android dsh-go (PRoot), containers, or WSL without systemd. When dsh loads the plugin, it starts any missing engine or bridge process and checks again every two minutes. If you stop the engine with `dsh-model service stop`, it stays stopped until you run `dsh-model service start`.
+
+With `DSH_MODEL_SERVICE=none`, the standalone CLI skips service installation. The plugin still looks after local processes. To manage both processes yourself, also set `DSH_MODEL_NO_AUTO_SETUP=1` for dsh. For diagnostics, run `dsh-model service status` and `dsh-model bridge status`, or check `engine.stdout.log` and `bridge.stdout.log` in the data directory.
 
 ## Manage it in dsh: Settings → dsh-model
 
@@ -253,6 +259,7 @@ Thanks to the people whose reports made dsh-model better:
 - [@Simon404Error](https://github.com/Simon404Error): "Stop checking in" and "Open the app to sign in" blocked by the plugin allow list, with the diagnosis, a patch and verification ([#8](https://github.com/AIcivilization/dsh-model/issues/8))
 - [@peng533-w](https://github.com/peng533-w) suggested grouping and searching free pool models by source and adding or removing multiple models at once ([#9](https://github.com/AIcivilization/dsh-model/issues/9))
 - [@MarissaHeloise](https://github.com/MarissaHeloise): dsh-model services on Windows held `DeepSeek Harness.exe` and blocked DSH desktop auto-updates, with full diagnosis and a suggested fix ([#10](https://github.com/AIcivilization/dsh-model/issues/10))
+- [@stephenlzc](https://github.com/stephenlzc): reported the missing Kimi K3.2 Flash model and provided native Kimi Code API reproduction details ([#11](https://github.com/AIcivilization/dsh-model/issues/11))
 
 Questions or ideas are welcome as [issues](https://github.com/AIcivilization/dsh-model/issues).
 

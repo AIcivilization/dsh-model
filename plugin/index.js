@@ -1,6 +1,6 @@
 // plugin/index.js — dsh-model 的 dsh 插件（宿主端）
 //
-// 只做一件事：把页面的请求转给 dsh-model 守护进程的 /control/*（设计 §14.1）。
+// 把页面请求转给守护进程的 /control/*（设计 §14.1），并在没有用户级 systemd 时照看本机服务。
 // - 路由 /api-dsh-model/call 与 /api-dsh-model/token，挂在 dsh 自己的 webServer 上，所以先过 dsh 的登录校验；
 // - 只收同源的 POST JSON，并且要带页面令牌（宿主经 index-inject / tapIndex 注入页面，跨站网页读不到）；
 // - 守护进程的地址与控制密钥从 <数据目录>/bridge.json 读（数据目录跟着 DSH 走，见 src/home.ts）（dsh 与守护进程是同一个用户），浏览器永远拿不到；
@@ -157,7 +157,10 @@ const exists = (p) => access(p).then(() => true, () => false)
 /** 从桌面版里起的命令行也用独立 Node：别用 DeepSeek Harness.exe，Windows 上会挡住桌面版自动更新（issue #10） */
 function cliNode() {
   const runtime = resolveServiceNode({ env: process.env })
-  return { cmd: runtime.path, env: runtime.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {} }
+  const env = runtime.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}
+  // none 跳过系统服务。只在插件启动的命令中启用进程管理，单独调用 CLI 时仍由调用方启动。
+  if (localLinux() && process.env.DSH_MODEL_SERVICE === 'none' && !process.env.DSH_MODEL_NO_AUTO_SETUP) env.DSH_MODEL_SERVICE = 'detached'
+  return { cmd: runtime.path, env }
 }
 
 /** 从页面一键执行 setup / repair（只在本机模式：VPS 上要 root，页面只给命令）。同一时间只跑一个 */
@@ -307,8 +310,39 @@ async function upgradeCommand() {
   return (await exists(VPS_ROOT)) ? 'sudo npm install -g dsh-model@latest && sudo dsh-model setup' : 'npm install -g dsh-model@latest && dsh-model setup'
 }
 
+function localLinux() {
+  return process.platform === 'linux' && process.env.DSH_MODEL_MODE !== 'vps' && !existsSync(VPS_ROOT)
+}
+
+function watchLocalServices() {
+  if (!localLinux() || process.env.DSH_MODEL_NO_AUTO_SETUP) return
+  let disposed = false
+  let checking = false
+  const skip = () => disposed || job?.running || Boolean(process.env.DSH_MODEL_NO_AUTO_SETUP)
+  const check = async () => {
+    if (checking || skip()) return
+    checking = true
+    try {
+      const { checkLocalServices } = await import('../dist/service/watch.js')
+      if (!(await checkLocalServices(skip))) clearInterval(timer)
+    } catch (error) {
+      console.warn('[dsh-model] service check failed', error?.code ?? '')
+    } finally {
+      checking = false
+    }
+  }
+  const timer = setInterval(check, 2 * 60_000)
+  timer.unref?.()
+  void check()
+  return () => {
+    disposed = true
+    clearInterval(timer)
+  }
+}
+
 export function apply(ctx) {
   const token = randomBytes(24).toString('hex')
+  const stopWatching = watchLocalServices()
   // 等 dsh 自己先起来再装
   const autoTimer = setTimeout(() => void autoSetup().catch(() => {}), 3000)
   autoTimer.unref?.()
@@ -317,6 +351,13 @@ export function apply(ctx) {
   verTimer.unref?.()
   const verInterval = setInterval(() => void checkDaemonVersion({ force: true }).catch(() => {}), 10 * 60 * 1000)
   verInterval.unref?.()
+  const disposeTimers = () => {
+    stopWatching?.()
+    clearTimeout(autoTimer)
+    clearInterval(verInterval)
+    clearTimeout(verTimer)
+  }
+  ctx.effect?.(() => disposeTimers, 'dsh-model: background')
   ctx.inject(['webServer'], (webCtx) => {
     const ws = webCtx.webServer
     if (!ws || typeof ws.register !== 'function') return
@@ -509,8 +550,7 @@ export function apply(ctx) {
 
     try {
       webCtx.effect?.(() => () => {
-        clearInterval(verInterval)
-        clearTimeout(verTimer)
+        if (!ctx.effect) disposeTimers()
         for (const d of disposers.reverse()) {
           try {
             d?.()

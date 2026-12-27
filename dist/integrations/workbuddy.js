@@ -91,9 +91,9 @@ export async function enableWorkbuddy(ctx, all) {
     return cats;
 }
 export async function disableWorkbuddy(ctx, all) {
-    if (!all.state.bridgeService && !all.config.bridge)
+    if (!all.state.bridgeService && !all.config.bridge && !(ctx.detached && await loadBridgeConfig(ctx.paths.home)))
         return false;
-    if (!ctx.serviceDisabled)
+    if (!ctx.serviceDisabled || ctx.detached)
         await serviceFor(ctx, 'bridge', all.config.proxy).uninstall();
     delete all.state.bridgeService;
     return true;

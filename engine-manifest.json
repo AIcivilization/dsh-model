@@ -2,37 +2,37 @@
   "name": "CLIProxyAPI",
   "repo": "router-for-me/CLIProxyAPI",
   "license": "MIT",
-  "version": "8.0.13",
+  "version": "8.1.38",
   "assets": {
     "darwin-aarch64": {
-      "file": "CLIProxyAPI_8.0.13_darwin_aarch64.tar.gz",
-      "url": "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.13/CLIProxyAPI_8.0.13_darwin_aarch64.tar.gz",
-      "sha256": "652a192e3e38520253e330c4a094fa8916728370c3f213f127dbc56e35be7938"
+      "file": "CLIProxyAPI_8.1.38_darwin_aarch64.tar.gz",
+      "url": "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.38/CLIProxyAPI_8.1.38_darwin_aarch64.tar.gz",
+      "sha256": "7e32e3f66417e062242dff91dce29736133507a3f31e3767e582f4e0044da5fa"
     },
     "darwin-amd64": {
-      "file": "CLIProxyAPI_8.0.13_darwin_amd64.tar.gz",
-      "url": "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.13/CLIProxyAPI_8.0.13_darwin_amd64.tar.gz",
-      "sha256": "8c47459190b997828be246973d18fbb681799540cebb867c3b7368d189559785"
+      "file": "CLIProxyAPI_8.1.38_darwin_amd64.tar.gz",
+      "url": "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.38/CLIProxyAPI_8.1.38_darwin_amd64.tar.gz",
+      "sha256": "adddb2930503be4761ff7bf6696e74b9c4ac60442e145e885be510ea111be2ce"
     },
     "linux-aarch64": {
-      "file": "CLIProxyAPI_8.0.13_linux_aarch64.tar.gz",
-      "url": "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.13/CLIProxyAPI_8.0.13_linux_aarch64.tar.gz",
-      "sha256": "f7ff98a128075ea8437dadd58a88f429a401e452a42ef7119304139185f5344f"
+      "file": "CLIProxyAPI_8.1.38_linux_aarch64.tar.gz",
+      "url": "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.38/CLIProxyAPI_8.1.38_linux_aarch64.tar.gz",
+      "sha256": "fe4b027680946064e0ac0f7057baa16760dbf2f637e0b88d80e29e42e57059f2"
     },
     "linux-amd64": {
-      "file": "CLIProxyAPI_8.0.13_linux_amd64.tar.gz",
-      "url": "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.13/CLIProxyAPI_8.0.13_linux_amd64.tar.gz",
-      "sha256": "50ecffb47fdd81c8c5a9825a73a7a905ab66342337e274f39c4276b92d3533f3"
+      "file": "CLIProxyAPI_8.1.38_linux_amd64.tar.gz",
+      "url": "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.38/CLIProxyAPI_8.1.38_linux_amd64.tar.gz",
+      "sha256": "ed473af2e2a0e6f5cc36316dc7c4a8bde63883672d45c4aa46053c8006bb993a"
     },
     "windows-aarch64": {
-      "file": "CLIProxyAPI_8.0.13_windows_aarch64.zip",
-      "url": "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.13/CLIProxyAPI_8.0.13_windows_aarch64.zip",
-      "sha256": "ec1ea1cc76964d0a9d68fd0c989a9d9f579911f08fa902663259adb1e9e6df4c"
+      "file": "CLIProxyAPI_8.1.38_windows_aarch64.zip",
+      "url": "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.38/CLIProxyAPI_8.1.38_windows_aarch64.zip",
+      "sha256": "83e52c5847803cfd06a87b484daff85c9d8b72c72854649e079101b75bdb2a4c"
     },
     "windows-amd64": {
-      "file": "CLIProxyAPI_8.0.13_windows_amd64.zip",
-      "url": "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.0.13/CLIProxyAPI_8.0.13_windows_amd64.zip",
-      "sha256": "7064ec8150511d0ece145a492968b476aa5abae3e1c7ef385852631918086bdd"
+      "file": "CLIProxyAPI_8.1.38_windows_amd64.zip",
+      "url": "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.38/CLIProxyAPI_8.1.38_windows_amd64.zip",
+      "sha256": "0567b44f3f78d4b64ffbe5cd764a1a4af10e99065fedbb9f1ac5c29a3bc312a3"
     }
   }
 }

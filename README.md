@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-%E2%89%A5%200.2.0--rc.2-4176E6" alt="DeepSeek Harness ≥ 0.2.0-rc.2">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue" alt="Platform: Windows / macOS / Linux">
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933?logo=node.js&logoColor=white" alt="Node ≥ 20">
-  <a href="https://github.com/router-for-me/CLIProxyAPI"><img src="https://img.shields.io/badge/engine-CLIProxyAPI%208.0.13-555" alt="Engine: CLIProxyAPI 8.0.13"></a>
+  <a href="https://github.com/router-for-me/CLIProxyAPI"><img src="https://img.shields.io/badge/engine-CLIProxyAPI%208.1.38-555" alt="Engine: CLIProxyAPI 8.1.38"></a>
 </p>
 
 [English](README.en.md) · 中文
@@ -126,6 +126,12 @@ dsh-model setup
 2. 启动 dsh-model 的守护进程（管理页、签到、登录都靠它）。安装时不问任何 key：免费来源推荐**硅基流动**（国内直连）或 **Gemini**（能上外网），装好后在管理页里填 key。WorkBuddy 只用来签到，模型默认不接进 dsh；
 3. 把管理页装进 dsh，把模型同步进 dsh；
 4. 在 VPS 上，额外开通对外地址 `https://<dsh 的域名>:9443/v1`（没有域名时用 `<IP>.sslip.io`）。
+
+### 没有 systemd 的 Linux
+
+在 Android dsh-go 的 Ubuntu（PRoot）、容器或未启用 systemd 的 WSL 里，照常执行 `dsh-model setup` 即可。以后 dsh 加载插件时会启动缺失的引擎和 bridge，每两分钟检查一次。用 `dsh-model service stop` 主动停掉引擎后，巡检会保留停服状态，用 `dsh-model service start` 恢复。
+
+设置 `DSH_MODEL_SERVICE=none` 时，单独运行 CLI 会跳过服务安装，加载到 dsh 的插件仍会照看本机进程。要完全由自己管理进程，请同时为 dsh 设置 `DSH_MODEL_NO_AUTO_SETUP=1`。排查启动问题可运行 `dsh-model service status`、`dsh-model bridge status`，或查看数据目录下的 `engine.stdout.log` 和 `bridge.stdout.log`。
 
 ## 在 dsh 里管理：设置 → dsh-model
 
@@ -253,6 +259,7 @@ dsh · 编辑器 · 脚本 ──Bearer key──▶ 引擎 127.0.0.1:8317/v1（
 - [@Simon404Error](https://github.com/Simon404Error)：「不再签」「打开 App 重新登录」被插件放行名单挡住，附了定位、补丁和验证（[#8](https://github.com/AIcivilization/dsh-model/issues/8)）
 - [@peng533-w](https://github.com/peng533-w) 建议按来源分组和搜索免费池模型，支持批量加入和移出（[#9](https://github.com/AIcivilization/dsh-model/issues/9)）
 - [@MarissaHeloise](https://github.com/MarissaHeloise)：Windows 上 dsh-model 服务占用 `DeepSeek Harness.exe` 阻塞 DSH 桌面版自动更新，附了完整取证和修复建议（[#10](https://github.com/AIcivilization/dsh-model/issues/10)）
+- [@stephenlzc](https://github.com/stephenlzc)：定位 Kimi K3.2 Flash 未收录问题，并提供 Kimi Code 原生接口的复现信息（[#11](https://github.com/AIcivilization/dsh-model/issues/11)）
 
 有问题或建议，欢迎 [提 issue](https://github.com/AIcivilization/dsh-model/issues)。
 

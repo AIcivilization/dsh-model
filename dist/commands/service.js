@@ -4,7 +4,7 @@ import { requireRootInVps } from '../context.js';
 import { DshModelError } from '../errors.js';
 import { L } from '../i18n.js';
 import { applyEngineConfig, loadAll, saveAll, syncAll } from '../ops.js';
-import { serviceFor } from '../service/index.js';
+import { installService, serviceFor } from '../service/index.js';
 import { withLock } from '../state.js';
 import { ensureDaemon } from '../daemon/service.js';
 import { waitHealthy } from '../engine/client.js';
@@ -58,10 +58,9 @@ export async function repair(ctx) {
         ok(L('engine.yaml 已重新生成', 'engine.yaml regenerated'));
         if (!ctx.serviceDisabled) {
             const svc = serviceFor(ctx);
-            await svc.install();
+            await installService(svc, true);
             all.state.service = { kind: svc.kind, file: svc.spec.file, label: svc.spec.label };
             await saveAll(ctx, all);
-            await svc.restart();
             if (!(await waitHealthy(all.config.port, 15_000)))
                 throw new DshModelError('engine_unhealthy', L('引擎没有启动，查看 dsh-model logs', 'Engine did not start; see dsh-model logs'));
             ok(L('服务已重装并重启', 'Service reinstalled and restarted'));

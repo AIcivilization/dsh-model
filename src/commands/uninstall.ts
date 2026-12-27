@@ -85,7 +85,7 @@ export async function uninstall(ctx: Ctx, opts: { yes?: boolean; keepAuth?: bool
     if (ctx.mode === 'vps') await removeAdmin()
   })
   await step('service', async () => {
-    if (ctx.serviceDisabled) return
+    if (ctx.serviceDisabled && !ctx.detached) return
     await serviceFor(ctx).uninstall()
     ok(L('系统服务已移除', 'Service removed'))
   })

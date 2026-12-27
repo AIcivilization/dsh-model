@@ -7,8 +7,8 @@
 //   4. Windows 的 engine/current 是绝对路径的目录联接，重新指一次。
 // 之后照常 setup / repair：服务按新路径重装、重启。搬不动（比如文件被占用）就原样留在老位置继续用，下次再试。
 
-import { cp, mkdir, readFile, rename, rm } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { cp, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { makePaths, type Ctx } from './context.js'
 import { activateVersion, currentVersion } from './engine/install.js'
 import { L } from './i18n.js'
@@ -31,6 +31,7 @@ export function rebaseJsonPaths(value: unknown, from: string, to: string): unkno
 /** 目录搬家：同盘 rename，跨盘复制再删。导出给测试 */
 export async function moveDir(from: string, to: string): Promise<void> {
   await mkdir(dirname(to), { recursive: true })
+  if (await exists(to)) throw new Error(L(`目标目录已存在：${to}`, `Destination already exists: ${to}`))
   try {
     await rename(from, to)
     return
@@ -38,11 +39,14 @@ export async function moveDir(from: string, to: string): Promise<void> {
     const code = (error as NodeJS.ErrnoException).code
     if (code !== 'EXDEV' && code !== 'EPERM' && code !== 'EACCES') throw error
   }
+  // Windows 上目标已存在也可能报 EPERM。只清理自己创建的临时目录，避免误删用户数据。
+  const staging = await mkdtemp(join(dirname(to), '.dsh-model-move-'))
   try {
-    await cp(from, to, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false })
-  } catch (error) {
-    await rm(to, { recursive: true, force: true }).catch(() => {})
-    throw error
+    const copy = join(staging, 'data')
+    await cp(from, copy, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false })
+    await rename(copy, to)
+  } finally {
+    await rm(staging, { recursive: true, force: true }).catch(() => {})
   }
   // 新位置已经齐了：老的删不掉也不要紧（下次就用新位置了），只是占地方
   await rm(from, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 }).catch(() => {

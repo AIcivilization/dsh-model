@@ -9,6 +9,14 @@ import { atomicWrite, exists } from '../util/fs.js'
 import { warn } from '../util/output.js'
 import type { ServiceManager, ServiceSpec, ServiceStatus } from './index.js'
 
+/** proot / 容器可能装了 systemctl，却连不上用户管理器。degraded 等状态也能管理服务。 */
+export async function hasUserSystemd(env: NodeJS.ProcessEnv): Promise<boolean> {
+  const result = await run('systemctl', ['--user', 'is-system-running'], { env, timeoutMs: 2500 })
+  const state = result.stdout.trim()
+  if (state === 'offline' || state === 'unknown') return false
+  return result.code === 0 || ['initializing', 'starting', 'running', 'degraded', 'maintenance', 'stopping'].includes(state)
+}
+
 const quote = (a: string) => (/[\s"\\]/.test(a) ? `"${a.replace(/(["\\])/g, '\\$1')}"` : a)
 
 export function renderUnit(spec: ServiceSpec, system: boolean): string {
