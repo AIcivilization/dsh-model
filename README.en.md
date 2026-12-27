@@ -252,6 +252,7 @@ Thanks to the people whose reports made dsh-model better:
 - [@Simon404Error](https://github.com/Simon404Error): "Stop checking in" and "Open the app to sign in" blocked by the plugin allow list, with the diagnosis, a patch and verification ([#8](https://github.com/AIcivilization/dsh-model/issues/8))
 - [@peng533-w](https://github.com/peng533-w) suggested grouping and searching free pool models by source and adding or removing multiple models at once ([#9](https://github.com/AIcivilization/dsh-model/issues/9))
 - [@MarissaHeloise](https://github.com/MarissaHeloise): dsh-model services on Windows held `DeepSeek Harness.exe` and blocked DSH desktop auto-updates, with full diagnosis and a suggested fix ([#10](https://github.com/AIcivilization/dsh-model/issues/10))
+- [@stephenlzc](https://github.com/stephenlzc): reported the missing Kimi K3.2 Flash model and provided native Kimi Code API reproduction details ([#11](https://github.com/AIcivilization/dsh-model/issues/11))
 
 Questions or ideas are welcome as [issues](https://github.com/AIcivilization/dsh-model/issues).
 
