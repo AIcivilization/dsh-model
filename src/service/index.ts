@@ -1,4 +1,4 @@
-// service/index.ts — 引擎的系统服务：按运行模式挑 launchd / systemd --user / systemd 系统级
+// service/index.ts — 引擎与 bridge 的后台服务
 
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +7,7 @@ import type { ServiceKind } from '../state.js'
 import { currentBinary } from '../engine/install.js'
 import { PKG_ROOT } from '../util/pkg.js'
 import { launchd } from './launchd.js'
+import { detachedService } from './detached.js'
 import { resolveServiceNode, type ServiceNode } from './node-runtime.js'
 import { systemd } from './systemd.js'
 import { windowsService } from './windows.js'
@@ -21,6 +22,7 @@ export type ServiceName = 'engine' | 'bridge'
 export interface ServiceStatus {
   installed: boolean
   running: boolean
+  paused?: boolean
   pid?: number
   detail?: string
 }
@@ -42,7 +44,7 @@ export interface ServiceManager {
   kind: ServiceKind
   spec: ServiceSpec
   install(): Promise<void>
-  start(): Promise<void>
+  start(options?: { automatic?: boolean }): Promise<void>
   stop(): Promise<void>
   restart(): Promise<void>
   status(): Promise<ServiceStatus>
@@ -54,6 +56,7 @@ export interface ServiceManager {
 export function serviceKind(ctx: Ctx): ServiceKind {
   if (ctx.mode === 'vps') return 'systemd-system'
   if (ctx.platform === 'win32') return 'windows'
+  if (ctx.platform === 'linux' && ctx.detached) return 'detached'
   return ctx.platform === 'darwin' ? 'launchd' : 'systemd-user'
 }
 
@@ -89,6 +92,14 @@ export function serviceFor(ctx: Ctx, name: ServiceName = 'engine', proxy?: strin
   }
   if (kind === 'windows') return windowsService({ ...common, label: name === 'engine' ? 'dsh-model-engine' : 'dsh-model-bridge', file: join(ctx.paths.home, 'services', `${name === 'engine' ? 'dsh-model-engine' : 'dsh-model-bridge'}.json`) })
   if (kind === 'launchd') return launchd({ ...common, label, file: join(homedir(), 'Library/LaunchAgents', `${label}.plist`) })
+  if (kind === 'detached') return detachedService(ctx, name, { ...common, label: name, file: join(ctx.paths.home, 'services', `${name}.pid`) })
   if (kind === 'systemd-user') return systemd('systemd-user', { ...common, label, file: join(homedir(), '.config/systemd/user', label) })
   return systemd('systemd-system', { ...common, label, file: join('/etc/systemd/system', label), user: ctx.runAs })
+}
+
+/** 独立进程无需注册系统服务，直接执行目标操作，避免首次安装时启动两次。 */
+export async function installService(svc: ServiceManager, restart: boolean): Promise<void> {
+  if (svc.kind === 'detached' && restart) return svc.restart()
+  await svc.install()
+  if (restart) await svc.restart()
 }

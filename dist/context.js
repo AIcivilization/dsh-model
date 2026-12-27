@@ -11,6 +11,7 @@ import { chooseHome, resolveDshHome } from './home.js';
 import { PKG_ROOT } from './util/pkg.js';
 import { L } from './i18n.js';
 import { run } from './util/exec.js';
+import { hasUserSystemd } from './service/systemd.js';
 export const VPS_ROOT = '/opt/dsh-vps';
 export const VPS_USER = 'dsh';
 export const VPS_USER_HOME = '/home/dsh';
@@ -64,6 +65,7 @@ export async function createContext(env = process.env) {
         };
     }
     const homeChoice = chooseHome(env, { pkgRoot: PKG_ROOT });
+    const detached = platform === 'linux' && (serviceDisabled || env.DSH_MODEL_SERVICE === 'detached' || !(await hasUserSystemd(env)));
     return {
         mode,
         platform,
@@ -71,6 +73,7 @@ export async function createContext(env = process.env) {
         homeChoice,
         dshHome: resolveDshHome(env, PKG_ROOT),
         isRoot,
+        detached,
         serviceDisabled,
         env,
     };

@@ -89,7 +89,7 @@ export async function uninstall(ctx, opts) {
             await removeAdmin();
     });
     await step('service', async () => {
-        if (ctx.serviceDisabled)
+        if (ctx.serviceDisabled && !ctx.detached)
             return;
         await serviceFor(ctx).uninstall();
         ok(L('系统服务已移除', 'Service removed'));

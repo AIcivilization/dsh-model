@@ -128,6 +128,12 @@ On a dsh-vps server, use `sudo dsh-model setup`. On Windows, run it in a normal 
 3. installs the management page into dsh and syncs the models into dsh;
 4. on a VPS, also opens a public address `https://<dsh's domain>:9443/v1` (or `<IP>.sslip.io` when there is no domain).
 
+### Linux without systemd
+
+Run `dsh-model setup` as usual in Ubuntu on Android dsh-go (PRoot), containers, or WSL without systemd. When dsh loads the plugin, it starts any missing engine or bridge process and checks again every two minutes. If you stop the engine with `dsh-model service stop`, it stays stopped until you run `dsh-model service start`.
+
+With `DSH_MODEL_SERVICE=none`, the standalone CLI skips service installation. The plugin still looks after local processes. To manage both processes yourself, also set `DSH_MODEL_NO_AUTO_SETUP=1` for dsh. For diagnostics, run `dsh-model service status` and `dsh-model bridge status`, or check `engine.stdout.log` and `bridge.stdout.log` in the data directory.
+
 ## Manage it in dsh: Settings → dsh-model
 
 | Section | What it holds |
@@ -253,6 +259,7 @@ Thanks to the people whose reports made dsh-model better:
 - [@peng533-w](https://github.com/peng533-w) suggested grouping and searching free pool models by source and adding or removing multiple models at once ([#9](https://github.com/AIcivilization/dsh-model/issues/9))
 - [@MarissaHeloise](https://github.com/MarissaHeloise): dsh-model services on Windows held `DeepSeek Harness.exe` and blocked DSH desktop auto-updates, with full diagnosis and a suggested fix ([#10](https://github.com/AIcivilization/dsh-model/issues/10))
 - [@stephenlzc](https://github.com/stephenlzc): reported the missing Kimi K3.2 Flash model and provided native Kimi Code API reproduction details ([#11](https://github.com/AIcivilization/dsh-model/issues/11))
+- [@389377616](https://github.com/389377616) identified the startup issue on Android dsh-go without systemd and provided reproduction steps and a suggested fix ([#13](https://github.com/AIcivilization/dsh-model/issues/13))
 
 Questions or ideas are welcome as [issues](https://github.com/AIcivilization/dsh-model/issues).
 

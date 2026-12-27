@@ -103,8 +103,8 @@ export async function enableWorkbuddy(ctx: Ctx, all: All): Promise<CatalogFile[]
 }
 
 export async function disableWorkbuddy(ctx: Ctx, all: All): Promise<boolean> {
-  if (!all.state.bridgeService && !all.config.bridge) return false
-  if (!ctx.serviceDisabled) await serviceFor(ctx, 'bridge', all.config.proxy).uninstall()
+  if (!all.state.bridgeService && !all.config.bridge && !(ctx.detached && await loadBridgeConfig(ctx.paths.home))) return false
+  if (!ctx.serviceDisabled || ctx.detached) await serviceFor(ctx, 'bridge', all.config.proxy).uninstall()
   delete all.state.bridgeService
   return true
 }

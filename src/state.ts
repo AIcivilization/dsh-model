@@ -41,7 +41,7 @@ export interface Config {
   bridge?: { port: number; riskNoticeAt?: string }
 }
 
-export type ServiceKind = 'launchd' | 'systemd-user' | 'systemd-system' | 'windows'
+export type ServiceKind = 'launchd' | 'systemd-user' | 'systemd-system' | 'windows' | 'detached'
 
 export interface DshState {
   dshHome: string

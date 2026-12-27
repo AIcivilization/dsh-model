@@ -1387,7 +1387,7 @@ export class Daemon {
     const cmd = [process.execPath, join(PKG_ROOT, 'bin', 'dsh-model.js'), ...args, '--lang', lang()]
     const env = { ...process.env, NO_COLOR: '1', NODE_NO_WARNINGS: '1', ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}) }
     let pid: number | undefined
-    if (this.ctx.platform === 'linux' && (await which('systemd-run'))) {
+    if (this.ctx.platform === 'linux' && !this.ctx.detached && (await which('systemd-run'))) {
       // Linux 的 systemd --user 重启服务会杀掉整个 cgroup：交给 systemd-run 另起一个
       const keepEnv = ['PATH', 'HOME', 'LANG', 'DSH_HOME', 'DSH_MODEL_HOME', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY'].filter((k) => process.env[k]).map((k) => `--setenv=${k}=${process.env[k]}`)
       const viaSystemd = ['--user', '--collect', '--quiet', ...keepEnv, '--setenv=NO_COLOR=1', '/bin/sh', '-c', 'log="$1"; shift; exec "$@" >"$log" 2>&1', 'sh', log, ...cmd]

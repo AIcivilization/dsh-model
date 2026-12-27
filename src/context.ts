@@ -13,6 +13,7 @@ import { PKG_ROOT } from './util/pkg.js'
 import { L } from './i18n.js'
 import type { Owner } from './util/fs.js'
 import { run } from './util/exec.js'
+import { hasUserSystemd } from './service/systemd.js'
 
 export type Mode = 'local' | 'vps'
 
@@ -52,6 +53,8 @@ export interface Ctx {
   isRoot: boolean
   /** DSH_MODEL_SERVICE=none 时跳过系统服务（测试用，引擎由调用方自己起） */
   serviceDisabled: boolean
+  /** 本机 Linux 没有可用的用户级 systemd，后台进程由 dsh-model 直接管理 */
+  detached?: boolean
   env: NodeJS.ProcessEnv
 }
 
@@ -108,6 +111,7 @@ export async function createContext(env: NodeJS.ProcessEnv = process.env): Promi
   }
 
   const homeChoice = chooseHome(env, { pkgRoot: PKG_ROOT })
+  const detached = platform === 'linux' && (serviceDisabled || env.DSH_MODEL_SERVICE === 'detached' || !(await hasUserSystemd(env)))
   return {
     mode,
     platform,
@@ -115,6 +119,7 @@ export async function createContext(env: NodeJS.ProcessEnv = process.env): Promi
     homeChoice,
     dshHome: resolveDshHome(env, PKG_ROOT),
     isRoot,
+    detached,
     serviceDisabled,
     env,
   }

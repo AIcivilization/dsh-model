@@ -6,6 +6,14 @@ import { L } from '../i18n.js';
 import { run } from '../util/exec.js';
 import { atomicWrite, exists } from '../util/fs.js';
 import { warn } from '../util/output.js';
+/** proot / 容器可能装了 systemctl，却连不上用户管理器。degraded 等状态也能管理服务。 */
+export async function hasUserSystemd(env) {
+    const result = await run('systemctl', ['--user', 'is-system-running'], { env, timeoutMs: 2500 });
+    const state = result.stdout.trim();
+    if (state === 'offline' || state === 'unknown')
+        return false;
+    return result.code === 0 || ['initializing', 'starting', 'running', 'degraded', 'maintenance', 'stopping'].includes(state);
+}
 const quote = (a) => (/[\s"\\]/.test(a) ? `"${a.replace(/(["\\])/g, '\\$1')}"` : a);
 export function renderUnit(spec, system) {
     const lines = [

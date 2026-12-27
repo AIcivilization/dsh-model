@@ -13,7 +13,7 @@ import { migrateDshOpencode } from '../integrations/opencode.js'
 import { enableWorkbuddy, removeWorkbuddyPlugin, userPluginInstalled } from '../integrations/workbuddy.js'
 import { ensureDshKey, saveKeys, type KeyStore } from '../keys.js'
 import { applyEngineConfig, loadAll, saveAll, syncAll, type All } from '../ops.js'
-import { serviceFor } from '../service/index.js'
+import { installService, serviceFor } from '../service/index.js'
 import { withLock } from '../state.js'
 import { ensureDir } from '../util/fs.js'
 import { bold, info, next, ok, skip, warn } from '../util/output.js'
@@ -205,10 +205,9 @@ export async function ensureEngine(ctx: Ctx, all: All, opts: { port?: number } =
     skip(L('已跳过系统服务（DSH_MODEL_SERVICE=none）', 'Skipped system service (DSH_MODEL_SERVICE=none)'))
   } else {
     const svc = serviceFor(ctx)
-    await svc.install()
+    await installService(svc, Boolean(installed))
     state.service = { kind: svc.kind, file: svc.spec.file, label: svc.spec.label }
     await saveAll(ctx, all)
-    if (installed) await svc.restart()
   }
   if (!(await waitHealthy(config.port, ctx.serviceDisabled ? 1500 : 15_000))) {
     if (ctx.serviceDisabled) {
