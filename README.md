@@ -254,12 +254,12 @@ dsh · 编辑器 · 脚本 ──Bearer key──▶ 引擎 127.0.0.1:8317/v1（
 - [@jf888123](https://github.com/jf888123)：dsh 里调推理强度（[#1](https://github.com/AIcivilization/dsh-model/issues/1)）
 - [@sirius0427](https://github.com/sirius0427)：Ollama / LM Studio 装在别的机器上时可改地址（[#2](https://github.com/AIcivilization/dsh-model/issues/2)）
 - [@boyingliu01](https://github.com/boyingliu01)：Trae 签到认 Trae CLI 的登录，附了定位和补丁（[#3](https://github.com/AIcivilization/dsh-model/issues/3)）
-- [@yan896455089-glitch](https://github.com/yan896455089-glitch)：智谱免费档列不出来、Flash 名字误标收费模型（[#5](https://github.com/AIcivilization/dsh-model/issues/5)）
+- [@yan896455089-glitch](https://github.com/yan896455089-glitch) 发现智谱的 `/models` 漏列了免费的 `glm-4.7-flash`，并指出仅凭名称会把收费的 `glm-5.3-flash` 误标为免费（[#5](https://github.com/AIcivilization/dsh-model/issues/5)，[v0.38.8](https://github.com/AIcivilization/dsh-model/commit/d678436105bea3efb478a7f4eb5428af518cca6c)）
 - [@a4you2163](https://github.com/a4you2163)：数据跟着 DSH 走（便携版、不占 C 盘），加导出 / 导入配置（[#7](https://github.com/AIcivilization/dsh-model/issues/7)）
-- [@Simon404Error](https://github.com/Simon404Error)：「不再签」「打开 App 重新登录」被插件放行名单挡住，附了定位、补丁和验证（[#8](https://github.com/AIcivilization/dsh-model/issues/8)）
-- [@peng533-w](https://github.com/peng533-w) 建议按来源分组和搜索免费池模型，支持批量加入和移出（[#9](https://github.com/AIcivilization/dsh-model/issues/9)）
-- [@MarissaHeloise](https://github.com/MarissaHeloise)：Windows 上 dsh-model 服务占用 `DeepSeek Harness.exe` 阻塞 DSH 桌面版自动更新，附了完整取证和修复建议（[#10](https://github.com/AIcivilization/dsh-model/issues/10)）
-- [@stephenlzc](https://github.com/stephenlzc)：定位 Kimi K3.2 Flash 未收录问题，并提供 Kimi Code 原生接口的复现信息（[#11](https://github.com/AIcivilization/dsh-model/issues/11)）
+- [@Simon404Error](https://github.com/Simon404Error) 查明插件白名单缺少「不再签」和「打开 App 重新登录」对应的两条路由，并提供了经过验证的补丁（[#8](https://github.com/AIcivilization/dsh-model/issues/8)，[v0.39.5](https://github.com/AIcivilization/dsh-model/commit/e17d09274745af1ff8ddd4851339b17df5864e59)）
+- [@peng533-w](https://github.com/peng533-w) 建议按来源分组和搜索模型，选中多个模型后可一次性加入或移出免费池（[#9](https://github.com/AIcivilization/dsh-model/issues/9)，[v0.39.6](https://github.com/AIcivilization/dsh-model/commit/8c6317569879b3168a3f5056b6e8d9d8dbe55327)）
+- [@MarissaHeloise](https://github.com/MarissaHeloise) 查明 Windows 后台服务占用 `DeepSeek Harness.exe` 导致桌面版无法自动更新，并建议改用独立的 `node.exe`（[#10](https://github.com/AIcivilization/dsh-model/issues/10)，[v0.39.10](https://github.com/AIcivilization/dsh-model/commit/4d678bfb9932bdd30c78d676fb79d9457916a22a)）
+- [@stephenlzc](https://github.com/stephenlzc) 对比 Kimi Code 原生接口和网关的模型列表，定位了 Kimi K3.2 Flash 缺失的原因，并建议补充本地模型目录（[#11](https://github.com/AIcivilization/dsh-model/issues/11)，[v0.39.11](https://github.com/AIcivilization/dsh-model/commit/a1f84c1367020233ac5bf0547a12aaf10f99ba2f)）
 
 有问题或建议，欢迎 [提 issue](https://github.com/AIcivilization/dsh-model/issues)。
 
