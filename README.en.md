@@ -148,6 +148,7 @@ With `DSH_MODEL_SERVICE=none`, the standalone CLI skips service installation. Th
 | **Recent failures** | Failed requests in the last 24 hours: which model, why, and what to do (no conversation content kept) |
 | **API keys** | OpenAI-style, one per device. Requests, success rate, latency and speed over 24 hours; copy, rotate, revoke |
 | **Model stats** | Success rate, latency and speed per model |
+| **Advanced settings** | Open the CLIProxyAPI Management Center for the engine used by dsh |
 | **About** | Current and latest npm version; one-click Update and Uninstall (on a VPS these need root, so the commands are shown instead) |
 
 After installing from the plugin marketplace, dsh-model sets itself up in the background as soon as dsh loads the plugin (the engine comes with npm, no GitHub needed), in about a minute; open this page to watch the progress, see why it failed, or click "Set up now" to try again. A machine where you ran `dsh-model uninstall` is not set up again automatically. A "Getting started" guide appears on a fresh install; a banner shows when the plugin was updated but dsh not restarted (one-click restart on dsh-vps); a low-quota notice appears in the corner of any dsh page. So installing dsh-model from the dsh plugin marketplace and opening this page is all it takes.
@@ -162,6 +163,14 @@ If a source is signed in but has no usable plan (say, a Kimi account without Kim
 **Reasoning effort**: since 0.38.11 dsh-model turns on reasoning levels for models where it has proof: levels the WorkBuddy catalog states, or free models whose daily check measured that high really thinks more than low. If the provider rejects the parameter, they are taken back. For other models, in dsh go to Settings → Models, edit the dsh-model group, open "Custom settings", expand that model's "Model options", turn on "Reasoning levels", keep the levels the model supports (for example off, low, medium, high) and save. The model picker in the chat box then offers the effort, sent as `reasoning_effort`. Levels you set yourself are kept and never overwritten when dsh-model syncs (since 0.38.5). If the upstream rejects a level, pick another or turn it off.
 
 > After updating dsh-model, restart dsh once so the management page picks up the new code. Model and switch changes need no restart.
+
+### Manage the same engine in CLIProxyAPI
+
+Under **Settings → dsh-model → Advanced settings**, click **Open panel**, copy the temporary code, then follow **Go to CLIProxyAPI** and paste it into **Management Key**. The bundled panel listens on loopback for 30 minutes. End the session early or open a new one to invalidate the old code. For remote access, forward the temporary port over SSH as shown in the settings. Only trusted administrators should use the panel, which can display upstream credentials.
+
+Save providers, routes or aliases in the panel. dsh-model syncs available models from the running engine and respects existing model selections and the free-only filter. Unmapped models appear under **CLIProxyAPI**. Provider charges may apply. Changes usually appear within seconds after reload, with a follow-up check every 15 seconds.
+
+Panel settings survive sync, key rotation, restarts and repair. dsh-model reserves the listener, TLS, management authentication, credentials directory and its own access keys. Conflicting saves are rejected. You can add separate access keys in the panel. Encrypted dsh-model backups exclude `engine.yaml`, so keep a secure copy of native settings when migrating.
 
 ## Sources and cost
 

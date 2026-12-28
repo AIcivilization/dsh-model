@@ -51,6 +51,7 @@ const TOKEN_HEADER = 'x-dsh-model-token'
 
 /** 允许页面调用的守护进程接口：[方法, 路径正则] */
 const ALLOWED = [
+  ['POST', /^\/engine\/panel(\/close)?$/],
   ['GET', /^\/status$/],
   ['GET', /^\/sources(\?refresh=1)?$/],
   ['GET', /^\/usage(\?refresh=1)?$/],

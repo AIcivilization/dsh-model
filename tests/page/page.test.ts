@@ -99,6 +99,33 @@ function normal(extra: Handler = () => [404, {}]): Handler {
 const gemini = { id: 'gemini', label: 'Gemini（Google AI Studio）', kind: 'apikey', login: 'key', riskAck: false, risky: false, subscribeUrl: 'https://aistudio.google.com/apikey', pricing: { tier: 'limited', zh: '免费 key，每天有次数上限', en: 'free key with daily limits' }, loggedIn: false, enabled: false, models: 0 }
 
 describe('settings page', () => {
+  it('only starts a local CLIProxyAPI session on demand and keeps the code out of the URL', async () => {
+    const calls: string[] = []
+    handler = normal(c => {
+      if (!c.path.startsWith('/engine/panel')) return [404, {}]
+      calls.push(c.method + ' ' + c.path)
+      return [200, { port: 42500, code: 'temporary-test-key', expiresAt: Date.now() + 1800000 }]
+    })
+    await render()
+    await waitText('高级设置')
+    const panel = [...container.querySelectorAll('details')].find(d => d.textContent?.includes('CLIProxyAPI 管理界面'))!
+    expect(panel.open).toBe(false)
+    panel.open = true
+    expect(calls).toEqual([])
+    await click('打开管理界面')
+    await waitText('复制临时口令')
+    const link = panel.querySelector('a')!
+    expect(link.href).toBe('http://127.0.0.1:42500/management.html')
+    expect(link.rel).toContain('noopener')
+    expect(panel.innerHTML).not.toContain('temporary-test-key')
+    await click('显示口令')
+    expect(panel.textContent).toContain('temporary-test-key')
+    await click('结束会话')
+    expect(panel.querySelector('a')).toBeNull()
+    expect(panel.textContent).not.toContain('temporary-test-key')
+    expect(calls).toEqual(['POST /engine/panel', 'POST /engine/panel/close'])
+  })
+
   it('service not set up: shows the set-up card, not a bare error line', async () => {
     handler = () => [503, { error: { code: 'daemon_not_configured', message: 'dsh-model daemon not configured (run dsh-model setup)' } }]
     await render()

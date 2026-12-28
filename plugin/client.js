@@ -2365,6 +2365,56 @@ window.__ModuleLoader__.load({
             L('觉得好用？去 GitHub 点个 Star', 'Like it? Star it on GitHub'))))
     }
 
+    function AdvancedSettings() {
+      const [session, setSession] = useState(null)
+      const [busy, setBusy] = useState(false)
+      const [err, setErr] = useState('')
+      const [reveal, setReveal] = useState(false)
+      useEffect(() => {
+        if (!session) return
+        const timer = setTimeout(() => {
+          setSession(null)
+          setReveal(false)
+          setErr(L('临时口令已过期，请重新打开。', 'The code expired. Open a new session.'))
+        }, Math.max(0, session.expiresAt - Date.now()))
+        return () => clearTimeout(timer)
+      }, [session])
+      const toggle = async () => {
+        setBusy(true)
+        setErr('')
+        setReveal(false)
+        try {
+          if (session) {
+            await api('POST', '/engine/panel/close', { port: session.port })
+            setSession(null)
+          } else {
+            setSession(await api('POST', '/engine/panel', {}))
+          }
+        } catch (e) { setErr(e.message) } finally { setBusy(false) }
+      }
+      const local = ['', 'localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+      const url = session && 'http://127.0.0.1:' + Number(session.port) + '/management.html'
+      return h('details', { style: S.section },
+        h('summary', { style: { ...S.h, cursor: 'pointer' } }, L('高级设置', 'Advanced settings')),
+        h('div', { style: { ...S.card, padding: 14, marginTop: 10 } },
+          h('div', { style: S.line },
+            h('strong', { style: S.grow }, L('CLIProxyAPI 管理界面', 'CLIProxyAPI Management Center')),
+            h('button', { type: 'button', style: session ? S.btn : S.btnPrimary, disabled: busy, onClick: toggle },
+              busy ? '…' : session ? L('结束会话', 'End session') : L('打开管理界面', 'Open panel'))),
+          h('div', { style: { ...S.note, margin: '6px 0 0' } },
+            L('与 dsh 共用同一引擎。保存后自动同步可用模型，仍遵循 dsh 的模型筛选。费用以上游为准。', 'Uses the same engine as dsh. Available models sync automatically with your dsh filters. Provider charges may apply.')),
+          session ? h('div', { style: { marginTop: 12 } },
+            h('div', { style: S.note }, L('仅限本机，30 分钟内有效。将临时口令粘贴到登录页的「管理密钥」，请勿分享或保存。', 'Local access for 30 minutes. Paste the code into Management Key on the login page. Do not share or save it.')),
+            !local ? h('div', { style: S.note }, L('远程访问时，先用 SSH 转发服务器的本机端口，再打开链接。', 'For remote access, forward the server’s loopback port over SSH before opening the link.'),
+              h('code', { style: { display: 'block', overflowWrap: 'anywhere' } }, 'ssh -N -L ' + session.port + ':127.0.0.1:' + session.port + ' user@host')) : null,
+            h('div', { style: { ...S.line, flexWrap: 'wrap' } },
+              h(CopyButton, { get: session.code, label: L('复制临时口令', 'Copy code') }),
+              h('button', { type: 'button', style: S.btn, onClick: () => setReveal(!reveal) }, reveal ? L('隐藏口令', 'Hide code') : L('显示口令', 'Show code')),
+              h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', style: { ...S.btnPrimary, textDecoration: 'none' } }, L('进入 CLIProxyAPI ↗', 'Go to CLIProxyAPI ↗'))),
+            reveal ? h('code', { style: { display: 'block', overflowWrap: 'anywhere', marginTop: 8, userSelect: 'all' } }, session.code) : null) : null,
+          err ? h('div', { role: 'alert', style: { ...S.note, color: C.err, margin: '8px 0 0' } }, err) : null))
+    }
+
     // —— 整页 ——
     function SettingsSection() {
       const [data, setData] = useState(null)
@@ -2433,6 +2483,7 @@ window.__ModuleLoader__.load({
         h(FailuresCard, { failures: data.failures }),
         h(RequestsCard, { failures: data.failures }),
         h(DataCard, { host }),
+        h(AdvancedSettings, null),
         h(AboutCard, { onJob: setSelfJob }),
         h(OurWorks, null),
         login ? h(LoginDialog, { source: login.source, session: login.session, onDone: () => { setLogin(null); void load(true) }, onClose: () => { setLogin(null); void load(false) } }) : null,

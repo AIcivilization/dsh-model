@@ -12,7 +12,7 @@ import { latestVersion, selfJobLog } from '../commands/self.js'
 import { loadLocalCatalog, localServers, normalizeLocalBase, refreshLocalCatalog, setLocalBase } from '../integrations/local.js'
 import { loadKeyCatalog, refreshKeyCatalogs, removeApiKey, setApiKey } from '../integrations/apikeys.js'
 import { adminInstalled, adminRequestPath, type AdminRequest } from '../service/admin.js'
-import { atomicWrite } from '../util/fs.js'
+import { atomicWrite, exists } from '../util/fs.js'
 import { lang } from '../i18n.js'
 import { which } from '../util/exec.js'
 import { spawnDetached } from '../util/detach.js'
@@ -32,6 +32,9 @@ import { AI_VARIANT, CN_VARIANT } from '../bridge/workbuddy/variants.js'
 import { PKG_ROOT, pkgVersion, RUNNING_VERSION } from '../util/pkg.js'
 import { randomBytes } from 'node:crypto'
 import { currentBinary } from '../engine/install.js'
+import { EnginePanel } from '../engine/panel.js'
+import { panelMarker } from '../engine/merge.js'
+import { listModels } from '../engine/client.js'
 import { buildRuntime, availableVariants, refreshCatalog, loadCatalogs, type Runtime } from '../bridge/runtime.js'
 import { workbuddyLogin, workbuddyLogout } from '../bridge/login.js'
 import { WORKBUDDY_VARIANTS } from '../bridge/workbuddy/variants.js'
@@ -43,7 +46,7 @@ import { L } from '../i18n.js'
 import { refreshOpencodeModels, removeOpencodeKey, saveOpencodeKey, validateKeyShape, verifyOpencodeKey } from '../integrations/opencode.js'
 import { blockedNotice as workbuddyBlockedNotice, riskNotice as workbuddyRiskNotice } from '../integrations/workbuddy.js'
 import { DSH_KEY_NAME, addKey, findActive, loadKeys, revokeKey, rotateKey, saveKeys } from '../keys.js'
-import { applyKeyChange, dshCandidates, dshKey, loadAll, saveAll, syncAll } from '../ops.js'
+import { applyKeyChange, dshCandidates, dshKey, loadAll, saveAll, syncAll, syncModels } from '../ops.js'
 import { isPaidCost, safePick } from '../dsh/pick.js'
 import { loadSecrets } from '../secrets.js'
 import { SOURCES, credsFor, findSource, paymentRequired, type SourceDef } from '../sources.js'
@@ -143,6 +146,10 @@ export class Daemon {
   private stats: Stats
   private timers: NodeJS.Timeout[] = []
   private resyncTimer?: NodeJS.Timeout
+  private readonly panel: EnginePanel
+  private panelTimer?: NodeJS.Timeout
+  private panelModels?: string
+  private checkingPanel = false
   private keyNames = new Map<string, string>()
   private usageCache = new Map<string, SourceUsage>()
   private usageInflight?: Promise<void>
@@ -153,6 +160,11 @@ export class Daemon {
   constructor(private readonly ctx: Ctx) {
     this.stats = new Stats(Stats.path(ctx.paths.home), ctx.owner)
     this.free = new FreePool(ctx)
+    this.panel = new EnginePanel(ctx, () => {
+      clearTimeout(this.panelTimer)
+      this.panelModels = undefined
+      this.panelTimer = setTimeout(() => void this.syncPanelModels(), 1000)
+    })
   }
 
   // —— 生命周期 ——
@@ -161,6 +173,9 @@ export class Daemon {
     for (const v of await availableVariants(this.ctx.paths.home)) this.runtimes.push(buildRuntime(v, this.ctx.paths.home))
     await this.stats.load()
     await this.reloadKeyNames()
+    // OAuth 回调和引擎热重载可能晚于保存响应；重启后也要接上之前的面板配置。
+    void this.syncPanelModels()
+    this.timers.push(setInterval(() => void this.syncPanelModels(), 15_000))
     if (await this.refreshCatalogs()) void this.resync()
     this.timers.push(setInterval(() => void this.refreshCatalogs().then((c) => (c ? this.resync() : undefined)), CATALOG_REFRESH_MS))
     // 每日签到：每 15 分钟看一眼该不该签（到点、有没签上的）；启动一分钟后先看一次（错过的补签）
@@ -211,6 +226,8 @@ export class Daemon {
   async stop(): Promise<void> {
     for (const t of this.timers) clearInterval(t)
     clearTimeout(this.resyncTimer)
+    clearTimeout(this.panelTimer)
+    this.panel.close()
     for (const s of this.sessions.values()) s.abort?.abort()
     await this.stats.save().catch(() => {})
   }
@@ -218,6 +235,27 @@ export class Daemon {
   private async mgmt(): Promise<Mgmt> {
     const all = await loadAll(this.ctx)
     return Mgmt.forCtx(this.ctx, all.config.port)
+  }
+
+  /** 只从引擎读取实际可用的模型，面板保存后不反向写 engine.yaml。 */
+  private async syncPanelModels(): Promise<void> {
+    if (this.checkingPanel) return
+    this.checkingPanel = true
+    try {
+      if (!await exists(panelMarker(this.ctx))) return
+      const all = await loadAll(this.ctx)
+      const models = await listModels(all.config.port, dshKey(all.keys))
+      const signature = (ids: string[]) => JSON.stringify(ids.sort())
+      if (signature(models.map(m => m.id)) === this.panelModels) return
+      await withLock(this.ctx, async () => {
+        const ids = await syncModels(this.ctx, await loadAll(this.ctx), { quiet: true })
+        this.panelModels = signature(ids)
+      })
+    } catch {
+      // 引擎重载、CLI 正持锁或 dsh 暂不可用时，下次轮询重试。
+    } finally {
+      this.checkingPanel = false
+    }
   }
 
   /** 全量同步（引擎配置 + dsh）。CLI 正持锁时稍后重试 */
@@ -2028,6 +2066,11 @@ export class Daemon {
     const b = (body ?? {}) as Record<string, unknown>
     const seg = path.split('/').filter(Boolean)
     try {
+      if (method === 'POST' && path === '/engine/panel') return ok(await this.panel.open())
+      if (method === 'POST' && path === '/engine/panel/close') {
+        this.panel.close(typeof b.port === 'number' ? b.port : undefined)
+        return ok({})
+      }
       if (method === 'GET' && path === '/status') {
         return ok({ sources: await this.sources(), keys: await this.keys(), stats: this.statsSnapshot(), endpoints: await this.endpoints() })
       }

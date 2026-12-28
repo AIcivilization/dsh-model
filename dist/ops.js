@@ -6,13 +6,14 @@ import { compatModelIndex, loadCompatUpstreams } from './engine/compat.js';
 import { subscriptionMap } from './engine/sourcemap.js';
 import { isPaidCost, safePick } from './dsh/pick.js';
 import { writeEngineConfig } from './engine/config.js';
+import { effectiveAliases, panelMarker } from './engine/merge.js';
 import { DshModelError, isDshModelError } from './errors.js';
 import { L } from './i18n.js';
 import { DSH_KEY_NAME, findActive, loadKeys } from './keys.js';
 import { serviceFor } from './service/index.js';
-import { loadConfig, loadState, saveConfig, saveState } from './state.js';
+import { loadConfig, loadState, saveConfig, saveState, withLock } from './state.js';
 import { ok, skip, warn } from './util/output.js';
-import { readText, writeInPlace } from './util/fs.js';
+import { exists, readText, writeInPlace } from './util/fs.js';
 export async function loadAll(ctx) {
     const [config, state, keys] = await Promise.all([loadConfig(ctx), loadState(ctx), loadKeys(ctx)]);
     return { config, state, keys };
@@ -57,9 +58,11 @@ export async function applyKeyChange(ctx, all, probe) {
     };
     if (await wait(5000))
         return;
-    const text = await readText(ctx.paths.engineYaml);
-    if (text !== null)
-        await writeInPlace(ctx.paths.engineYaml, text, { owner: ctx.owner });
+    await withLock(ctx, async () => {
+        const text = await readText(ctx.paths.engineYaml);
+        if (text !== null)
+            await writeInPlace(ctx.paths.engineYaml, text, { owner: ctx.owner });
+    });
     if (await wait(5000))
         return;
     if ((await restartEngineBestEffort(ctx, all)) && (await wait(5000)))
@@ -96,7 +99,8 @@ export async function syncModels(ctx, all, opts = {}) {
     for (const c of candidates.values()) {
         // 组合是自己建的、免费池只有三个：全部显示
         // 只看免费时，没手动勾选过的来源放全部免费模型（默认挑选每家只挑 5 个，会把免费的筛掉）
-        const showAll = c.source === 'combo' || c.source === 'free' || (all.config.dshFreeOnly === true && !all.config.dshModels?.[c.source]);
+        const showAll = c.source === 'combo' || c.source === 'free' ||
+            ((all.config.dshFreeOnly === true || c.source === 'cliproxyapi') && !all.config.dshModels?.[c.source]);
         // 默认不放任何计费模型，用户在「选模型」里亲手勾了才放（§14.37）；组合是用户自己建的，照放
         const showAllSafe = showAll && c.source !== 'combo' ? c.models.filter((m) => !isPaidCost(m.cost)).map((m) => m.id) : c.models.map((m) => m.id);
         const picked = new Set(showAll ? showAllSafe : safePick(c.models.map((m) => ({ id: m.id, name: m.name, rate: m.rate, cost: m.cost })), all.config.dshModels?.[c.source]));
@@ -149,6 +153,7 @@ export async function dshCandidates(ctx, all, ids) {
     const list = ids ?? (await listModels(all.config.port, dshKey(all.keys))).map((m) => m.id);
     const meta = compatModelIndex(await loadCompatUpstreams(ctx));
     const subs = await subscriptionMap(ctx, all.config.port);
+    const native = await exists(panelMarker(ctx));
     const out = new Map();
     const push = (source, providerId, label, model) => {
         let g = out.get(source);
@@ -177,6 +182,8 @@ export async function dshCandidates(ctx, all, ids) {
             continue;
         if (s)
             push(s.source, `dsh-model-${s.source}`, s.label, { id, name: `${s.displayName ?? id} · ${L('订阅', 'subscription')}` });
+        else if (native)
+            push('cliproxyapi', all.config.dsh.providerId, 'CLIProxyAPI', { id, name: id });
         else
             push('other', all.config.dsh.providerId, L('订阅（dsh-model）', 'Subscriptions (dsh-model)'), { id, name: id });
     }
@@ -212,7 +219,8 @@ async function waitForAliases(port, key, expected, timeoutMs = 6000) {
  */
 export async function syncAll(ctx, all, opts = {}) {
     await applyEngineConfig(ctx, all);
-    const expected = [...compatModelIndex(await loadCompatUpstreams(ctx)).keys()];
+    // 面板可以改变别名、移除模型。以合并后真正交给引擎的清单为准。
+    const expected = effectiveAliases(await readText(ctx.paths.engineYaml)).filter(id => COMPAT_PREFIXES.some(p => id.startsWith(p)));
     const key = dshKey(all.keys);
     // 不看"这次有没有写文件"，而看引擎实际加载的模型是否与期望一致：别的进程可能已经写过同样的内容（VPS 实测），
     // 关掉一个来源时也要等它的模型真的消失，才把清单写进 dsh

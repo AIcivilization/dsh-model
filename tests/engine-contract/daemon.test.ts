@@ -11,6 +11,7 @@ import { createBridge } from '../../src/bridge/server.js'
 import { Daemon } from '../../src/daemon/core.js'
 import { listModels, waitHealthy } from '../../src/engine/client.js'
 import { writeEngineConfig } from '../../src/engine/config.js'
+import type { PanelSession } from '../../src/engine/panel.js'
 import { activateVersion, currentBinary, installVersion, loadManifest, platformTarget } from '../../src/engine/install.js'
 import { addKey, saveKeys, type KeyStore } from '../../src/keys.js'
 import { defaultConfig, saveConfig, saveState } from '../../src/state.js'
@@ -95,6 +96,27 @@ describe('daemon core against a real engine', () => {
     expect(list.map((s) => s.id)).toEqual(['workbuddy', 'workbuddy-ai', 'codex', 'claude', 'kimi', 'xai', 'meta', 'antigravity', 'devin', 'ollama', 'lmstudio', 'gemini', 'groq', 'openrouter', 'siliconflow', 'zhipu', 'spark', 'qianfan', 'ark', 'minimax', 'modelarts', 'modelscope', 'hunyuan', 'dashscope', 'moonshot', 'stepfun', 'mistral', 'nvidia', 'deepseek', 'cloudflare', 'scnet', 'ling', 'tokenhub', 'intern', 'sensenova', 'kilo', 'zenmux', 'orcarouter', 'sambanova', 'huggingface', 'ollama-cloud', 'amd-tokenlab', 'teleai', 'custom', 'opencode'])
     expect(list.find((s) => s.id === 'kimi')).toMatchObject({ loggedIn: false, enabled: false })
     expect(list.find((s) => s.id === 'workbuddy')).toMatchObject({ loggedIn: true, enabled: true, models: 1 })
+  })
+
+  it('keeps the bridge control secret out of the native editor', async () => {
+    const open = await daemon.handle('POST', '/engine/panel', {}, new URLSearchParams())
+    expect(open.status).toBe(200)
+    const { port, code } = open.body as PanelSession
+    try {
+      const api = 'http://127.0.0.1:' + port + '/v8/management/config'
+      const headers = { Authorization: 'Bearer ' + code, 'content-type': 'application/json' }
+      const yaml = await (await fetch(api + '.yaml', { headers })).text()
+      expect(yaml).not.toContain('dshb_s')
+      expect(yaml).toContain('dsh-model-internal-bridge-key')
+      const config = await (await fetch(api, { headers })).json()
+      const providers = config['api-keys']['openai-compatibility']
+      expect(JSON.stringify(providers)).not.toContain('dshb_s')
+      const moved = { ...providers[0], 'base-url': 'https://example.org' }
+      const r = await fetch(api + '/api-keys/openai-compatibility', { method: 'PUT', headers, body: JSON.stringify([moved]) })
+      expect(r.status).toBe(409)
+    } finally {
+      await daemon.handle('POST', '/engine/panel/close', { port }, new URLSearchParams())
+    }
   })
 
   it('enabling a signed-out device source starts a login with a link and code; it can be cancelled', async () => {
