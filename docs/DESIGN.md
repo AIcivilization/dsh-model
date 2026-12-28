@@ -629,10 +629,10 @@ Gemini（Google AI Studio 的 OpenAI 兼容接口 `…/v1beta/openai`）、Groq�
 
 一家可以签几个账号。每个签到项一个 id：第一个账号沿用 `workbuddy` / `qoder` / `trae`，旧的结果照常认；多出来的是 `<家>:<账号>`。同一个账号只签一次。
 
-- **WorkBuddy**：主账号是「来源」里登录的那个（bridge 的凭据）。签到卡片里「+ 添加 WorkBuddy 账号」走和来源一样的链接授权，存成 `workbuddy/checkin/<uid>.json`（0600，格式同 dsh-model 自己的登录），只用来签到、不接模型，也不读桌面 App。授权的如果就是主账号，会提示换一个。
+- **WorkBuddy**：主账号是「来源」里登录的那个（bridge 的凭据）。签到卡片里「+ 添加 WorkBuddy 国内版账号」走和来源一样的链接授权，存成 `workbuddy/checkin/<uid>.json`（0600，格式同 dsh-model 自己的登录），只用来签到、不接模型，也不读桌面 App。授权的如果就是主账号，会提示换一个。
 - **Qoder**：`secrets.json` 里存一组令牌（`checkin.qoders`），每个带一个名字，因为 Qoder 的接口不返回账号名。旧版只有一个 `checkin.qoder`，读的时候当第一个，写的时候换成新格式。同一个令牌再加一次，等于改名字。
 - **Trae**：本机装的每个 Trae 都读，按账号去重（登录信息的 `userId`，或 JWT 的 `data.id`）。每个账号选没过期、到期最晚的那份。实测 Mac 上的 Trae CN 和 TRAE SOLO CN 登的是同一个账号，只签一次。
-- **页面**：签到卡片的「详情」里列出多加的账号，每个都能删，并有「+ 添加 WorkBuddy 账号」「+ 再加一个 Qoder 账号」。账号删掉后，它今天的结果不再显示。
+- **页面**：签到卡片的「详情」里列出多加的账号，每个都能删，并有「+ 添加 WorkBuddy 国内版账号」「+ 再加一个 Qoder 账号」。账号删掉后，它今天的结果不再显示。
 
 **豆包（实验）**：签的是豆包的「天天领额度」，接口照 techysy/CreditDaddy 的 `doubaoClient.js`（MIT）。流程是 `POST /alice/ug/campaign/v3/detail/` 看今天签没签，没签再 `POST /alice/ug/campaign/landing/checkin`；服务端幂等。鉴权只要 doubao.com 的登录 Cookie，没有 `a_bogus` / `msToken` 签名，请求里带上豆包电脑版网页本来就会发的平台参数。Cookie 由用户从浏览器复制一次，存在 `secrets.checkin.doubaos`，每个账号一个随机种子，派生出固定的网页标识。添加时先查一次任务：Cookie 失效会报"登录已过期"；账号里没有签到任务（飞书企业账号）会提示换成个人账号。2026-10-29 用一份假 Cookie 实测，接口返回登录过期的业务码 710012001，说明地址和参数都对；真账号由用户来验证。
 
@@ -1277,6 +1277,8 @@ GitHub issue #4（目录体检机器人，`scripts/probe-catalog.mjs`）报硅�
 - **Trae 的建议说清楚是哪个 App**：同一台电脑可能装了几个 Trae，过期的常是没在用的那个。建议里写「这个账号是从本机『TRAE SOLO CN』读到的」，并说明在那里登录你现在用的账号也行（同一个账号会去重，旧的就不再签）。原报错里那句「令牌可能过期，请重新登录 Trae」去掉，避免和建议重复。
 - **卸载了的 Trae 留下的旧登录不再签**：macOS 上，读到登录的桌面 App 已经不在 `/Applications`、`~/Applications` 里、而且令牌过期了的，不算签到账号（再也续不上，只会天天失败）。App 不在了也不给「打开」按钮。其他系统不知道装没装，照旧。
 - **CLI / 令牌文件说出是哪个文件**：从 `~/.trae-cn/trae-jwt-token` 这类文件读到的，建议里写出文件路径，让用户认出是哪个账号。实测这台机器：这个文件是前一天新写的、还没到 exp，接口仍回 code 1001，所以「过期」不一定是到期，也可能是那边吊销了；重新登录或换成现在用的账号都能解决。
+- **签到卡片里国内版 / 国际版名称写清楚**（2026-12-20）：签到卡片里 WorkBuddy 主账号、额外账号、账号列表和重新登录弹窗原来国内版只叫「WorkBuddy」，和国际版的「WorkBuddy 国际版」不对称；现在统一叫「WorkBuddy 国内版」（英文 WorkBuddy (China)），按钮叫「+ 添加 WorkBuddy 国内版账号」，与国际版（WorkBuddy 国际版 / WorkBuddy International）一一对应。
+- **MiniMax 非登录原因的失败也给重新登录**（2026-12-20）：MiniMax 返回「Daily check-in Credits are currently unavailable for this account.」时不是登录过期（`isAuthFailure` 判否），之前失败项旁没有按钮。`Checker.reloginOnFailure` 让 MiniMax 任何失败都带 `relogin`，建议文案说明「可能这个账号没有每日签到资格，或本机登录的账号不对，点重新登录换号 / 重新授权」，不再说「稍后会自动再试」。
 - **所有签到项都登记了重新登录**（2026-12-19）：CodeArts 用已有浏览器登录（`relogin: codearts`）；灵犀 / DuMate / AStudio 打开对应 App 重新登录（`relogin: app`，这几个不做 Trae 那种「装没装」检查，打不开会提示自己开）；自定义签到服务按手动凭据重填（`relogin: manual, kind: <id>`）；WorkBuddy 主账号（`relogin: source`）在失败项旁直接「重新登录」——新增 `POST /sources/<id>/login` 重开一次来源授权（和来源卡片点登录同一条 `startLogin`），不用再自己滚到「来源」里找。
 - **MiniMax 设备码登录、小浣熊「到期」也认**（2026-12-19）：MiniMax 过期时失败项旁给「重新登录」，`POST /checkin/minimax` 走和 App 同一条 OAuth 设备码链路（`loginStart` → 弹窗显示验证链接和 userCode → `loginWait` 轮询，新凭据写回 MiniMax Code 的 auth 目录，登好自动补签）；这台没装 MiniMax 时「这台还能签」里也给「+ 添加」走设备码登录。小浣熊的 xhx_token 过期文案是「已到期」不是「过期」，`isAuthFailure` 之前没认，所以失败项旁不出现重新登录按钮；现在认「到期」。小浣熊 / TeleAgent 的「重新登录」按钮改叫「重新登录」，弹窗里只有一个账号时直接替换它（`POST /checkin/manual/<服务>` 可带 `id`），不留下旧的过期凭据。
 - **不再签这个账号**：本机自动读到、卡片里没有「删除」的账号（Trae 的每个账号、MiniMax 这类本机 App 的登录）失败时，旁边多一个「不再签这个账号」（先确认）。记在 `checkin.json` 的 `ignored`（`{ key, label }`）：Trae 的 key 是 `trae:<账号 id 或来源>`，不随排序变；本机 App 是它的 id。`POST /checkin/ignore { id }` 停掉（key 由守护进程按签到项定），`{ key }` 恢复。停掉的先从 Trae 账号里去掉再排 id，剩下的第一个照旧叫 `trae`；也不再出现在「这台还能签」里。详情里有一行「不再签：… 恢复」。自己加的账号（Qoder、豆包、WorkBuddy 签到账号、OfficeAce、手动凭据）照旧在签到账号里删除。

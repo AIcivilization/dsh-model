@@ -1007,7 +1007,7 @@ describe('settings page', () => {
   it('check-in accounts: lists extra accounts, removes one, adds a WorkBuddy account through a login link', async () => {
     window.localStorage.setItem('dsh-model.guideDone', '1')
     const calls: string[] = []
-    let accounts = { workbuddy: [{ uid: '42', label: 'WorkBuddy（小号）' }], qoder: [{ id: '1', label: 'Qoder（国内版）', region: 'cn' }, { id: '2', label: 'Qoder（工作 · 国内版）', region: 'cn' }] }
+    let accounts = { workbuddy: [{ uid: '42', label: 'WorkBuddy 国内版（小号）' }], qoder: [{ id: '1', label: 'Qoder（国内版）', region: 'cn' }, { id: '2', label: 'Qoder（工作 · 国内版）', region: 'cn' }] }
     const status = () => ({ auto: true, date: '2026-10-29', results: [{ id: 'workbuddy:42', label: 'WorkBuddy（小号）', state: 'signed', credit: 100, at: 'x' }], available: [{ id: 'workbuddy:42', label: 'WorkBuddy（小号）' }, { id: 'qoder', label: 'Qoder（国内版）' }, { id: 'qoder:2', label: 'Qoder（工作 · 国内版）' }], qoder: { configured: true, region: 'cn' }, accounts })
     handler = normal((c) => {
       calls.push(`${c.method} ${c.path}`)
@@ -1030,8 +1030,8 @@ describe('settings page', () => {
     await act(async () => row.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
     await waitText('+ 再加一个 Qoder 账号')
     expect(calls).toContain('DELETE /checkin/qoder/2')
-    await click('+ 添加 WorkBuddy 账号')
-    await waitText('WorkBuddy 签到账号')
+    await click('+ 添加 WorkBuddy 国内版账号')
+    await waitText('WorkBuddy 国内版签到账号')
     expect(calls).toContain('POST /checkin/workbuddy')
     expect(container.innerHTML).toContain('https://www.workbuddy.cn/auth?x=1')
   })

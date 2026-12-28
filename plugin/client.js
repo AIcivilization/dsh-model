@@ -2210,7 +2210,7 @@ window.__ModuleLoader__.load({
                   h('span', { style: S.grow }, a.label),
                   h('button', { type: 'button', style: { ...S.btn, padding: '2px 8px' }, onClick: () => void (a.kind === 'manual' ? removeManual(a.service, a.id, a.label) : removeAccount(a.kind, a.id, a.label)) }, L('删除', 'Remove')))),
               h('div', { style: { ...S.line, marginTop: 4, flexWrap: 'wrap' } },
-                h('button', { type: 'button', style: S.btn, onClick: () => void addWorkbuddy() }, L('+ 添加 WorkBuddy 账号', '+ Add a WorkBuddy account')),
+                h('button', { type: 'button', style: S.btn, onClick: () => void addWorkbuddy() }, L('+ 添加 WorkBuddy 国内版账号', '+ Add a WorkBuddy China account')),
                 h('button', { type: 'button', style: S.btn, onClick: () => void addWorkbuddy('intl') }, L('+ 添加 WorkBuddy 国际版账号', '+ Add a WorkBuddy International account')),
                 h('button', { type: 'button', style: S.btn, onClick: () => setQoder(true) }, st.qoder.configured ? L('+ 再加一个 Qoder 账号', '+ Add another Qoder account') : L('+ 添加 Qoder', '+ Add Qoder')),
                 h('button', { type: 'button', style: S.btn, onClick: () => setDoubao(true) }, (st.accounts && st.accounts.doubao && st.accounts.doubao.length) ? L('+ 再加一个豆包账号', '+ Add another Doubao account') : L('+ 添加豆包', '+ Add Doubao')),
@@ -2238,7 +2238,7 @@ window.__ModuleLoader__.load({
         manual ? h(ManualDialog, { kind: manual === '_' ? '' : manual, relogin: manualRelogin, onDone: (next) => { setManual(''); setManualRelogin(false); setOpen(true); if (next) setSt(next); void loadManual() }, onClose: () => { setManual(''); setManualRelogin(false) } }) : null,
         customOpen ? h(CustomDialog, { onDone: (id) => { setCustomOpen(false); setManual(id); void refresh() }, onClose: () => { setCustomOpen(false); void refresh() } }) : null,
         oaLogin ? h(LoginDialog, { source: { id: 'officeace-checkin', label: L('OfficeAce（华为云）签到账号', 'OfficeAce (Huawei Cloud) check-in account'), login: 'link' }, session: oaLogin, onDone: () => { setOaLogin(null); setOpen(true); setTimeout(() => void refresh(), 3000) }, onClose: () => { setOaLogin(null); void refresh() } }) : null,
-        wbLogin ? h(LoginDialog, { source: { id: wbLogin.region === 'intl' ? 'workbuddy-ai-checkin' : 'workbuddy-checkin', label: wbLogin.region === 'intl' ? L('WorkBuddy 国际版签到账号', 'WorkBuddy International check-in account') : L('WorkBuddy 签到账号', 'WorkBuddy check-in account'), login: 'link' }, session: wbLogin, onDone: () => { setWbLogin(null); setOpen(true); setTimeout(() => void refresh(), 3000) }, onClose: () => { setWbLogin(null); void refresh() } }) : null)
+        wbLogin ? h(LoginDialog, { source: { id: wbLogin.region === 'intl' ? 'workbuddy-ai-checkin' : 'workbuddy-checkin', label: wbLogin.region === 'intl' ? L('WorkBuddy 国际版签到账号', 'WorkBuddy International check-in account') : L('WorkBuddy 国内版签到账号', 'WorkBuddy China check-in account'), login: 'link' }, session: wbLogin, onDone: () => { setWbLogin(null); setOpen(true); setTimeout(() => void refresh(), 3000) }, onClose: () => { setWbLogin(null); void refresh() } }) : null)
     }
 
     /**

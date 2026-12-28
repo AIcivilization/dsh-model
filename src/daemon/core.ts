@@ -18,7 +18,7 @@ import { which } from '../util/exec.js'
 import { spawnDetached } from '../util/detach.js'
 import { canOpenApps, openLocalApp } from '../util/open-app.js'
 import { classify, recentFailures } from './failures.js'
-import { autoDue, beijingNow, checkedInKinds, checkinAdvice, ensureJitter, isAuthFailure, loadCheckin, runCheckin, setAuto, setIgnored, todayResults, type CheckinId, type CheckinItem, type CheckinRelogin, type Checker } from '../checkin/index.js'
+import { autoDue, beijingNow, checkedInKinds, checkinAdvice, ensureJitter, loadCheckin, runCheckin, setAuto, setIgnored, shouldOfferRelogin, todayResults, type CheckinId, type CheckinItem, type CheckinRelogin, type Checker } from '../checkin/index.js'
 import { QODER_REGIONS, exchangePat, qoderCheckin } from '../checkin/qoder.js'
 import { loadProductMetrics, productMetricsSummary, recordBalanceDropAlerts, recordCheckinAttempts, recordDshRequests, recordFreeRequest } from './product-metrics.js'
 import { findTraeCredentials, traeAppInstalled, traeCheckin } from '../checkin/trae.js'
@@ -884,14 +884,14 @@ export class Daemon {
       const extra = isAi ? extraAi : extraCn
       const tag = extra.length ? `（${accountTag(st.nickname, uid ?? '')}）` : ''
       const id = isAi ? 'workbuddy-ai' : 'workbuddy'
-      const label = isAi ? L('WorkBuddy 国际版', 'WorkBuddy International') : rt.label
+      const label = isAi ? L('WorkBuddy 国际版', 'WorkBuddy International') : L('WorkBuddy 国内版', 'WorkBuddy (China)')
       out.push({ id, label: `${label}${tag}`, relogin: { action: 'source' }, ignoreKey: id, run: async () => rt.wbClient.dailyCheckin(await rt.wbStore.resolve()) })
     }
     for (const a of extraCn) {
       if (seenCn.has(a.uid)) continue
       seenCn.add(a.uid)
       const { store, client } = workbuddyAccountStore(home, a.file, 'workbuddy')
-      out.push({ id: `workbuddy:${a.uid}`, label: `WorkBuddy（${accountTag(a.nickname, a.uid)}）`, relogin: { action: 'workbuddy', region: 'cn' }, ignoreKey: `workbuddy:${a.uid}`, run: async () => client.dailyCheckin(await store.resolve()) })
+      out.push({ id: `workbuddy:${a.uid}`, label: L(`WorkBuddy 国内版（${accountTag(a.nickname, a.uid)}）`, `WorkBuddy (China) (${accountTag(a.nickname, a.uid)})`), relogin: { action: 'workbuddy', region: 'cn' }, ignoreKey: `workbuddy:${a.uid}`, run: async () => client.dailyCheckin(await store.resolve()) })
     }
     for (const a of extraAi) {
       if (seenAi.has(a.uid)) continue
@@ -966,17 +966,18 @@ export class Daemon {
       // 失败的带上怎么办；登录过期的再带上怎么重新登录（签到卡片据此给按钮，§14.60）
       results: await Promise.all(todayResults(file).filter((r) => ids.has(r.id)).map(async (r) => {
         if (r.state !== 'failed') return r
-        const found = checkers.find((c) => c.id === r.id)?.relogin
+        const checker = checkers.find((c) => c.id === r.id)
+        const found = checker?.relogin
         // 「打开 App」按钮：能替用户打开（macOS / Windows）才给；Trae 还要求这个 App 确实装着（卸载后留下的旧登录不给按钮）
         const relogin = found?.action === 'app' ? { ...found, openable: canOpenApps() && (r.id.startsWith('trae') ? (await traeAppInstalled(found.app)) !== false : true) } : found
-        const auth = relogin && isAuthFailure(r.message ?? '')
-        return { ...r, advice: checkinAdvice(r.id, r.message ?? '', relogin), ...(auth ? { relogin } : {}) }
+        const offer = shouldOfferRelogin(r.message ?? '', checker)
+        return { ...r, advice: checkinAdvice(r.id, r.message ?? '', relogin), ...(offer ? { relogin } : {}) }
       })),
       available: checkers.map((c) => ({ id: c.id, label: c.label, ...(c.ignoreKey ? { ignorable: true } : {}) })),
       ignored: file.ignored ?? [],
       qoder: { configured: qoders.length > 0, ...(qoders[0] ? { region: qoders[0].region } : {}) },
       accounts: {
-        workbuddy: extra.map((a) => ({ uid: a.uid, label: `WorkBuddy（${accountTag(a.nickname, a.uid)}）` })),
+        workbuddy: extra.map((a) => ({ uid: a.uid, label: L(`WorkBuddy 国内版（${accountTag(a.nickname, a.uid)}）`, `WorkBuddy (China) (${accountTag(a.nickname, a.uid)})`) })),
         'workbuddy-ai': extraAi.map((a) => ({ uid: a.uid, label: L(`WorkBuddy 国际版（${accountTag(a.nickname, a.uid)}）`, `WorkBuddy International (${accountTag(a.nickname, a.uid)})`) })),
         qoder: qoders.map((q, i) => ({ id: q.id, label: checkers.find((c) => c.id === (i === 0 ? 'qoder' : `qoder:${q.id}`))?.label ?? q.id, region: q.region })),
         doubao: (await loadDoubaos(this.ctx)).map((d, i) => ({ id: d.id, label: checkers.find((c) => c.id === (i === 0 ? 'doubao' : `doubao:${d.id}`))?.label ?? d.id })),

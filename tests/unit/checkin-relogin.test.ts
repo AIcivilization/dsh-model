@@ -2,7 +2,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkinAdvice, isAuthFailure, loadCheckin, setAuto, setIgnored } from '../../src/checkin/index.js'
+import { checkinAdvice, isAuthFailure, loadCheckin, setAuto, setIgnored, shouldOfferRelogin } from '../../src/checkin/index.js'
 import { canOpenApps, openLocalApp } from '../../src/util/open-app.js'
 
 // §14.60：登录过期的失败项要能就地重新登录
@@ -37,6 +37,19 @@ describe('check-in re-login', () => {
     expect(checkinAdvice('mySite', 'HTTP 401', { action: 'manual', kind: 'mySite' })).toMatch(/重新登录/)
     expect(checkinAdvice('workbuddy', 'HTTP 401', { action: 'source' })).toMatch(/重新登录/)
     expect(checkinAdvice('workbuddy-ai', 'HTTP 401', { action: 'source' })).toMatch(/重新登录/)
+  })
+
+  it('MiniMax offers "Sign in again" even when the failure is not a sign-in error (account not eligible)', () => {
+    const msg = 'Daily check-in Credits are currently unavailable for this account.'
+    expect(isAuthFailure(msg)).toBe(false)
+    const minimax = { relogin: { action: 'minimax' as const }, reloginOnFailure: true }
+    expect(shouldOfferRelogin(msg, minimax)).toBe(true)
+    expect(shouldOfferRelogin(msg, { relogin: { action: 'manual' as const, kind: 'xiaohuanxiong' } })).toBe(false)
+    expect(shouldOfferRelogin('fetch failed', minimax)).toBe(true)
+    const advice = checkinAdvice('minimax', msg, { action: 'minimax' })
+    expect(advice).toMatch(/重新登录/)
+    expect(advice).toMatch(/账号/)
+    expect(advice).not.toMatch(/稍后会自动再试/)
   })
 
   it('opens apps only where supported', async () => {

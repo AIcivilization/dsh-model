@@ -104,7 +104,7 @@ export async function extCheckers(log = () => { }, ignored = new Set()) {
                             : custom
                                 ? { relogin: { action: 'manual', kind: p.id } }
                                 : {};
-        out.push({ id: p.id, label: kind ? kind.label() : (custom.name || custom.short || p.id), ...relogin, ignoreKey: p.id, run: async () => mapExtResult(await p.run({ trigger: 'auto' })) });
+        out.push({ id: p.id, label: kind ? kind.label() : (custom.name || custom.short || p.id), ...relogin, ...(p.id === 'minimax' ? { reloginOnFailure: true } : {}), ignoreKey: p.id, run: async () => mapExtResult(await p.run({ trigger: 'auto' })) });
     }
     return out;
 }

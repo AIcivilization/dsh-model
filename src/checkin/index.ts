@@ -57,6 +57,8 @@ export interface Checker {
   id: CheckinId
   label: string
   relogin?: CheckinRelogin
+  /** 不管什么失败都给「重新登录」（如 MiniMax：失败可能是账号没有签到资格，换号重新登录才能解决） */
+  reloginOnFailure?: boolean
   /** 能「不再签这个账号」时的 key（见 CheckinFile.ignored）；有自己的「删除」的账号没有 */
   ignoreKey?: string
   run(): Promise<{ state: 'signed' | 'already' | 'none'; credit?: number; message?: string }>
@@ -97,6 +99,10 @@ export function todayResults(file: CheckinFile, now = new Date()): CheckinItem[]
 /** 这条失败是不是登录过期 / 失效 */
 export const isAuthFailure = (message: string): boolean => /无效|失效|过期|到期|401|403|unauthor|expired|not able to authenticate|code 1001/i.test(message)
 
+/** 这次失败要不要给「重新登录」：登录过期才给；登记了 reloginOnFailure 的（MiniMax）任何失败都给 */
+export const shouldOfferRelogin = (message: string, checker?: Pick<Checker, 'relogin' | 'reloginOnFailure'>): boolean =>
+  Boolean(checker?.relogin && (isAuthFailure(message) || checker.reloginOnFailure))
+
 /** 失败原因 → 该怎么办（relogin：这个账号怎么重新登录，Trae 据此说出是哪个 App） */
 export function checkinAdvice(itemId: CheckinId, message: string, relogin?: CheckinRelogin): string {
   const id = itemId.split(':')[0]
@@ -129,9 +135,14 @@ export function checkinAdvice(itemId: CheckinId, message: string, relogin?: Chec
         ? L('这个 WorkBuddy 国际版签到账号的登录过期：点「重新登录」重新授权一次，再点「重新签到」', 'This WorkBuddy International check-in account has expired: click "Sign in again" to authorise it again, then click "Check in again"')
         : L('WorkBuddy 国际版登录过期：点「重新登录」重新授权一次（和来源里登录一样），再点「重新签到」', 'WorkBuddy International sign-in expired: click "Sign in again" to authorise it again (same as under Sources), then click "Check in again"')
     }
-    return itemId.includes(':') ? L('这个 WorkBuddy 签到账号的登录过期：点「重新登录」重新授权一次，再点「重新签到」', 'This WorkBuddy check-in account has expired: click "Sign in again" to authorise it again, then click "Check in again"') : L('WorkBuddy 登录过期：点「重新登录」重新授权一次（和来源里登录一样），再点「重新签到」', 'WorkBuddy sign-in expired: click "Sign in again" to authorise it again (same as under Sources), then click "Check in again"')
+    return itemId.includes(':') ? L('这个 WorkBuddy 国内版签到账号的登录过期：点「重新登录」重新授权一次，再点「重新签到」', 'This WorkBuddy (China) check-in account has expired: click "Sign in again" to authorise it again, then click "Check in again"') : L('WorkBuddy 国内版登录过期：点「重新登录」重新授权一次（和来源里登录一样），再点「重新签到」', 'WorkBuddy (China) sign-in expired: click "Sign in again" to authorise it again (same as under Sources), then click "Check in again"')
   }
   if (/timeout|timed out|fetch failed|network|ECONN/i.test(message)) return L('网络不通：稍后会自动再试', 'Network problem: it will retry automatically')
+  // MiniMax 的「Daily check-in Credits are currently unavailable for this account」不是登录过期，
+  // 但多半是这个账号没有签到资格或本机登录的号不对：换一个号重新登录通常能解决
+  if (id === 'minimax' && relogin?.action === 'minimax') {
+    return L('MiniMax Code 没领到今天的积分：可能这个账号没有每日签到资格，或本机登录的账号不对。点「重新登录」换一个账号或重新授权一次（新的登录会写回 MiniMax Code），再点「重新签到」', 'MiniMax Code did not claim today\'s credits: this account may not be eligible for daily check-in, or the wrong account is signed in here. Click "Sign in again" to switch accounts or authorise again (the new sign-in is saved back to MiniMax Code), then click "Check in again"')
+  }
   return L('稍后会自动再试', 'It will retry automatically')
 }
 
