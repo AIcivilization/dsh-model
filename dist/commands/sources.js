@@ -243,6 +243,8 @@ export async function checkin(ctx) {
         }
         else if (r.state === 'waiting')
             info(`${r.label}：${L(`活动北京时间 ${r.message} 开放，到点自动签`, `opens at ${r.message} Beijing time; checked in automatically then`)}`);
+        else if (r.state === 'none')
+            info(`${r.label}：${r.message || L('今天没有签到活动', 'No check-in available today')}`);
         else
             ok(`${r.label}：${r.state === 'signed' ? L(`签到成功${r.credit ? ` +${r.credit} 积分` : ''}`, `checked in${r.credit ? ` +${r.credit} credits` : ''}`) : L('今天已签过', 'already checked in today')}`);
     }

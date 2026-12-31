@@ -1,12 +1,14 @@
 // checkin/ext.ts — 从 dsh-checkin-all 拷来的几家签到接到我们的签到框架上（设计 §14.28、§14.30）
 //
 // MiniMax Code、WPS 灵犀、百度 DuMate、AStudio：默认读本机 App 已有的登录，零配置。
-// 也能手动填凭据（多账号，VPS 上也能签）：灵犀、DuMate、AStudio、华为 CodeArts、有道 LobsterAI，以及用户自己加的签到服务。
+// 也能手动填凭据（多账号，VPS 上也能签）：灵犀、DuMate、AStudio、华为 CodeArts、有道 LobsterAI、Tripo AI 等。
 // 华为 CodeArts：浏览器登录换华为云临时 AK/SK（回调在本机），或手动填 AK/SK。
 // 有道 LobsterAI：本机桌面端已登录的自动只读它的 SQLite；也能在浏览器里授权（回调在本机，VPS 上把回调地址贴回来），或手动填令牌。
 // 自定义签到服务：一份 JSON 描述接口（可以让 dsh 的 AI 帮忙查），导入就多一项。
 // 本机装了 / 填了凭据才出现；结果映射：claimed → 签到成功，already_claimed / no_task → 今天已签，其余算失败（一小时后重试）。
+import { randomBytes } from 'node:crypto';
 import { L } from '../i18n.js';
+import { tripoCheckin, tripoCredentials } from './tripo.js';
 import { addAccount, listAccounts, removeAccount } from './ext/checkin-secrets.js';
 import { buildAddServicePrompt, BUILTIN_IDS, loadCustomServices, removeCustomService, upsertCustomService } from './ext/custom-services.js';
 import { createAstudioProvider } from './ext/providers/astudio.js';
@@ -27,6 +29,7 @@ export const EXT_KINDS = [
     { id: 'xiaohuanxiong', label: () => L('商汤小浣熊', 'SenseTime Raccoon'), app: () => L('商汤小浣熊', 'SenseTime Raccoon') },
     { id: 'teleagent', label: () => L('中国电信 TeleAgent', 'China Telecom TeleAgent'), app: () => 'TeleAgent' },
     { id: 'lobsterai', label: () => L('有道 LobsterAI', 'Youdao LobsterAI'), app: () => 'LobsterAI' },
+    { id: 'tripo', label: () => 'Tripo AI', app: () => 'Tripo App' },
 ];
 export const MANUAL_FIELDS = {
     lingxi: { label: () => L('WPS 灵犀', 'WPS Lingxi'), how: () => L('在浏览器打开 lingxi.wps.cn 并登录，开发者工具 → Application / 存储 → Cookies，复制 wps_sid 的值', 'Sign in at lingxi.wps.cn, then copy the wps_sid cookie value from the browser developer tools (Application → Cookies)'), fields: [{ key: 'wps_sid', label: 'wps_sid' }] },
@@ -36,6 +39,14 @@ export const MANUAL_FIELDS = {
     teleagent: { label: () => L('中国电信 TeleAgent', 'China Telecom TeleAgent'), how: () => L('在浏览器打开 agent.teleai.com.cn/teleagent 并登录，开发者工具 → Application / 存储 → Cookies → agent.teleai.com.cn，复制 x-token 的值。在网页上退出登录或登录过期后要重新复制一次', 'Sign in at agent.teleai.com.cn/teleagent, then copy the x-token cookie value from the browser developer tools (Application → Cookies → agent.teleai.com.cn). Copy it again after signing out there or when it expires'), fields: [{ key: 'x_token', label: 'x-token' }] },
     codearts: { label: () => L('华为 CodeArts', 'Huawei CodeArts'), how: () => L('华为云的临时访问密钥（AK/SK，可带 security token）。在本机用「登录」更省事；VPS 上可以填别处登录后拿到的这几项', 'Huawei Cloud temporary access keys (AK/SK, optionally a security token). Signing in is easier on this computer; on a VPS paste the keys from a sign-in elsewhere'), fields: [{ key: 'access_key_id', label: 'access_key_id' }, { key: 'secret_access_key', label: 'secret_access_key' }, { key: 'security_token', label: 'security_token', optional: true }] },
     lobsterai: { label: () => L('有道 LobsterAI', 'Youdao LobsterAI'), how: () => L('本机装了 LobsterAI 桌面端并登录着会自动读，不用填；要加别的号，在签到卡片里点「登录有道 LobsterAI」最省事。也可以手动填：accessToken（30 天有效）和 refreshToken（180 天有效，可自动续期），来自桌面端 lobsterai.sqlite 的 auth_tokens 或别处登录后的令牌', 'If the LobsterAI desktop app is installed and signed in here it is read automatically, nothing to fill in. To add another account, "Sign in to Youdao LobsterAI" in the check-in card is easiest. You can also paste accessToken (valid 30 days) and refreshToken (valid 180 days, renews automatically) from the desktop app\'s lobsterai.sqlite auth_tokens or a sign-in elsewhere'), fields: [{ key: 'accessToken', label: 'accessToken' }, { key: 'refreshToken', label: 'refreshToken', optional: true }] },
+    tripo: {
+        label: () => 'Tripo AI',
+        how: () => L('实验功能。用 Tripo App 的同一账号登录 Tripo Studio，选择对应站点。在浏览器开发者工具 → 应用 / 存储 → Cookies 中只复制 ory_kratos_session 的值。保存后会立即尝试签到。积分可在 App 和 Studio 使用。', 'Experimental. Sign in to Tripo Studio with your Tripo App account and select the matching site. In browser developer tools → Application / Storage → Cookies, copy only the ory_kratos_session value. Saving attempts a check-in immediately. Credits work in the app and Studio.'),
+        fields: [
+            { key: 'region', label: 'Tripo Studio', options: [{ value: 'cn', label: 'studio.tripo3d.com' }, { value: 'global', label: 'studio.tripo3d.ai' }] },
+            { key: 'session', label: 'ory_kratos_session' },
+        ],
+    },
 };
 let minimax;
 /** MiniMax 的设备码登录要跨两次请求（开始 → 轮询），所以用同一个实例 */
@@ -76,6 +87,19 @@ export function mapExtResult(r) {
 /** 本机登录着、或填了凭据的几家（含自定义签到服务） */
 export async function extCheckers(log = () => { }, ignored = new Set()) {
     const out = [];
+    // Tripo 逐账号排队，避免一个账号已签就把另一个账号的失败或月上限盖掉。
+    const accounts = await listAccounts('tripo').catch(() => []);
+    for (const a of accounts) {
+        const id = `tripo:${a.id}`;
+        if (ignored.has(id))
+            continue;
+        const tag = a.name || (accounts.length > 1 ? `#${a.id}` : '');
+        out.push({
+            id, label: tag ? `Tripo AI（${tag}）` : 'Tripo AI', ignoreKey: id,
+            relogin: { action: 'manual', kind: 'tripo', accountId: a.id },
+            run: () => tripoCheckin(a),
+        });
+    }
     const customs = new Map((await customServices()).map((d) => [d.id, d]));
     for (const p of await providers(log)) {
         const kind = EXT_KINDS.find((k) => k.id === p.id);
@@ -111,6 +135,8 @@ export async function extCheckers(log = () => { }, ignored = new Set()) {
 /** 这台没登录的：签到卡片里说明怎么加 */
 export function extMissing(have) {
     return EXT_KINDS.filter((k) => !have.has(k.id)).map((k) => {
+        if (k.id === 'tripo')
+            return { id: k.id, label: k.label(), action: 'manual', reason: L('填 Tripo Studio 的登录 Cookie，领取 Tripo App 每日奖励（实验）', 'Paste the Tripo Studio sign-in cookie to claim daily Tripo App rewards (experimental)') };
         if (k.id === 'minimax')
             return { id: k.id, label: k.label(), action: 'minimax', reason: L('这台没装 MiniMax Code 或没登录：可以点「+ 添加」用设备码登录一次（也会写回 MiniMax Code）', 'MiniMax Code is not installed or signed in here: click "+ Add" to sign in once with a device code (it is also saved back to MiniMax Code)') };
         if (k.id === 'xiaohuanxiong')
@@ -174,7 +200,10 @@ export async function addManualAccount(kind, fields, name, id) {
         if (v)
             entry[f.key] = v;
     }
-    await addAccount(kind, { ...entry, ...(name?.trim() ? { name: name.trim().slice(0, 24) } : {}), ...(id ? { id } : {}) });
+    const credentials = kind === 'tripo' ? tripoCredentials(entry) : entry;
+    // 逐账号记结果的服务不能复用刚删除的编号，否则新账号会继承今天的成功记录或停用状态。
+    const accountId = id || (kind === 'tripo' ? randomBytes(5).toString('hex') : undefined);
+    await addAccount(kind, { ...credentials, ...(name?.trim() ? { name: name.trim().slice(0, 24) } : {}), ...(accountId ? { id: accountId } : {}) });
 }
 export async function removeManualAccount(kind, id) {
     return removeAccount(kind, id);

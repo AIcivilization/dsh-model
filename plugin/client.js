@@ -1920,8 +1920,10 @@ window.__ModuleLoader__.load({
       const [msg, setMsg] = useState('')
       useEffect(() => { api('GET', '/checkin/manual').then((k) => { setKinds(k); if (!initial && k[0]) setKind(k[0].id) }, (e) => setMsg(e.code === 'not_found' ? L('后台服务是旧版，点「关于 → 更新」后可用', 'The background service is older; update it under About') : e.message)) }, [])
       const k = kinds && kinds.find((x) => x.id === kind)
-      // 登录过期重新登录：只有一个账号时直接替换它，不留下旧的过期凭据
-      const replaceId = relogin && k && k.accounts.length === 1 ? k.accounts[0].id : ''
+      // 逐账号签到时只更新失败的账号。按服务汇总时仍只替换唯一的账号。
+      const replaceId = relogin && k && kind === initial
+        ? relogin.accountId || (k.accounts.length === 1 ? k.accounts[0].id : '')
+        : ''
       const save = async () => {
         setBusy(true)
         setMsg(L('正在保存并签一次…', 'Saving and checking in once…'))
@@ -1938,7 +1940,10 @@ window.__ModuleLoader__.load({
             h('div', { style: { ...S.meta, lineHeight: 1.7, marginBottom: 8 } }, k.how),
             k.fields.map((f) => h('div', { key: f.key, style: { ...S.line, marginBottom: 6 } },
               h('span', { style: { ...S.meta, minWidth: 120 } }, f.label, f.optional ? L('（可选）', ' (optional)') : ''),
-              h('input', { type: 'password', style: { ...S.input, ...S.grow }, value: vals[f.key] || '', onChange: (e) => setVals({ ...vals, [f.key]: e.target.value }), 'aria-label': f.label }))),
+              f.options ? h('select', { style: { ...S.input, ...S.grow }, value: vals[f.key] || '', onChange: (e) => setVals({ ...vals, [f.key]: e.target.value }), 'aria-label': f.label },
+                h('option', { value: '', disabled: true }, L('请选择', 'Select…')),
+                f.options.map((opt) => h('option', { key: opt.value, value: opt.value }, opt.label)))
+                : h('input', { type: 'password', style: { ...S.input, ...S.grow }, value: vals[f.key] || '', onChange: (e) => setVals({ ...vals, [f.key]: e.target.value }), 'aria-label': f.label }))),
             h('div', { style: { ...S.line, marginBottom: 8 } },
               h('input', { style: { ...S.input, ...S.grow }, maxLength: 24, placeholder: L('给这个账号起个名字（可选），如：小号', 'A name for this account (optional), e.g. Second'), value: name, onChange: (e) => setName(e.target.value), 'aria-label': L('账号名字', 'Account name') }),
               h('button', { type: 'button', style: S.btnPrimary, disabled: busy || k.fields.some((f) => !f.optional && !(vals[f.key] || '').trim()), onClick: () => void save() }, L('保存', 'Save')))) : null,
@@ -2143,7 +2148,7 @@ window.__ModuleLoader__.load({
         if (x.action === 'codearts') return h('button', { type: 'button', style: small, onClick: () => void addCodeArts() }, L('重新登录', 'Sign in again'))
         if (x.action === 'doubao') return h('button', { type: 'button', style: small, onClick: () => setDoubao(true) }, L('重新读取豆包登录', 'Read the Doubao sign-in again'))
         if (x.action === 'qoder') return h('button', { type: 'button', style: small, onClick: () => setQoder(true) }, L('换一个新令牌', 'Add a new token'))
-        if (x.action === 'manual') return h('button', { type: 'button', style: small, onClick: () => { setManualRelogin(true); setManual(x.kind) } }, L('重新登录', 'Sign in again'))
+        if (x.action === 'manual') return h('button', { type: 'button', style: small, onClick: () => { setManualRelogin(x); setManual(x.kind) } }, L('重新登录', 'Sign in again'))
         return null
       }
       if (!st.available.length && st.qoder.configured === false) {
@@ -2206,7 +2211,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { marginTop: 8, borderTop: `1px solid ${C.border}`, paddingTop: 8 } },
               h('div', { style: { ...S.meta, marginBottom: 4 } }, L('签到账号（同一家可以加几个账号）', 'Check-in accounts (several per product are fine)')),
               [...((st.accounts && st.accounts.workbuddy) || []).map((a) => ({ kind: 'workbuddy', id: a.uid, label: a.label })), ...((st.accounts && st.accounts['workbuddy-ai']) || []).map((a) => ({ kind: 'workbuddy-ai', id: a.uid, label: a.label })), ...((st.accounts && st.accounts.qoder) || []).map((q) => ({ kind: 'qoder', id: q.id, label: q.label })), ...((st.accounts && st.accounts.doubao) || []).map((d) => ({ kind: 'doubao', id: d.id, label: d.label })), ...((st.accounts && st.accounts.officeace) || []).map((o) => ({ kind: 'officeace', id: o.id, label: o.label })), ...manualList.flatMap((k) => k.accounts.map((a) => ({ kind: 'manual', service: k.id, id: a.id, label: `${k.label}（${a.name || `#${a.id}`} · ${L('手动凭据', 'pasted')}）` })))].map((a) =>
-                h('div', { key: `${a.kind}:${a.id}`, style: { ...S.line, minHeight: 24, fontSize: 12 } },
+                h('div', { key: `${a.service || a.kind}:${a.id}`, style: { ...S.line, minHeight: 24, fontSize: 12 } },
                   h('span', { style: S.grow }, a.label),
                   h('button', { type: 'button', style: { ...S.btn, padding: '2px 8px' }, onClick: () => void (a.kind === 'manual' ? removeManual(a.service, a.id, a.label) : removeAccount(a.kind, a.id, a.label)) }, L('删除', 'Remove')))),
               h('div', { style: { ...S.line, marginTop: 4, flexWrap: 'wrap' } },

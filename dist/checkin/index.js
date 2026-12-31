@@ -70,6 +70,8 @@ export function checkinAdvice(itemId, message, relogin) {
         }
         if (id === 'qoder')
             return L('Qoder 个人访问令牌失效：在签到卡片里删掉它再添加一个新的', 'The Qoder access token no longer works: remove it in the check-in card and add a new one');
+        if (id === 'tripo')
+            return L('请确认 Tripo Studio 站点与账号匹配，重新登录后点「重新登录」填入新的 ory_kratos_session 值。', 'Check the Tripo Studio site, sign in there again, then click "Sign in again" to paste the new ory_kratos_session value.');
         if (relogin?.action === 'manual')
             return L('登录过期：点「重新登录」填一份新的凭据，再点「重新签到」', 'Sign-in expired: click "Sign in again" and paste new credentials, then click "Check in again"');
         if (id === 'workbuddy-ai') {

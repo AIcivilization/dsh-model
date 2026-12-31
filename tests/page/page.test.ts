@@ -558,6 +558,49 @@ describe('settings page', () => {
     expect(calls.find((x) => x.path === 'POST /checkin/manual/xiaohuanxiong')?.body).toEqual({ fields: { xhx_token: 'new-xhx-token' }, id: '1' })
   })
 
+  it('Tripo re-login requires an explicit Studio site and replaces only the failed account', async () => {
+    const posted: unknown[] = []
+    const accounts = [{ id: '1', name: '主号' }, { id: '2', name: '小号' }]
+    const fields = [
+      { key: 'region', label: 'Tripo Studio', options: [{ value: 'cn', label: 'studio.tripo3d.com' }, { value: 'global', label: 'studio.tripo3d.ai' }] },
+      { key: 'session', label: 'ory_kratos_session' },
+    ]
+    const item = { id: 'tripo:2', label: 'Tripo AI（小号）' }
+    const status = {
+      auto: true, date: '2026-12-31', qoder: { configured: false }, available: [item],
+      results: [{ ...item, state: 'failed', message: '登录已过期', relogin: { action: 'manual', kind: 'tripo', accountId: '2' } }],
+    }
+    handler = normal((c) => {
+      if (c.path === '/checkin') return [200, status]
+      if (c.path === '/checkin/manual') return [200, [{ id: 'tripo', label: 'Tripo AI', fields, accounts }]]
+      if (c.path === '/checkin/manual/tripo') {
+        posted.push(c.body)
+        return [200, { ...status, results: [{ ...item, state: 'signed', credit: 150 }] }]
+      }
+      return [404, {}]
+    })
+    await render()
+    await waitText('登录已过期')
+    await click('重新登录')
+    await waitText('studio.tripo3d.ai')
+    const input = container.querySelector('input[aria-label="ory_kratos_session"]') as HTMLInputElement
+    expect(input.type).toBe('password')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'new-session')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const site = container.querySelector('select[aria-label="Tripo Studio"]') as HTMLSelectElement
+    expect(site.value).toBe('')
+    expect([...container.querySelectorAll('button')].find((b) => b.textContent === '保存')?.disabled).toBe(true)
+    await act(async () => {
+      site.value = 'global'
+      site.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click('保存')
+    await waitText('Tripo AI（小号）：成功 +150 积分')
+    expect(posted).toEqual([{ fields: { region: 'global', session: 'new-session' }, id: '2' }])
+  })
+
   it('check-in card: WorkBuddy source and CodeArts expired sign-ins also offer "Sign in again"', async () => {
     window.localStorage.setItem('dsh-model.guideDone', '1')
     const calls: string[] = []

@@ -1321,3 +1321,11 @@ GitHub #8：点「不再签」报 `POST /checkin/ignore`，点「打开 X 重新
 - `GET /free` 新增 `members`，列出 `poolCandidates` 的全部成员。原有 `pool` 仍按实际调用顺序展示，保留冷却和每档每家最多 3 个的限制。管理列表按完整别名去重，合并手动添加但暂不可用的模型，价格提醒独立显示。
 - 「池内模型」和「自己加模型进免费池」按来源分组，可按来源、模型名或完整别名搜索。切换列表或筛选条件会清空勾选。「全选筛选结果」包括还没展开的行。提交前列出完整清单，加入和放回都要确认价格。保存失败保留勾选，便于重试。
 - `POST /free/model` 继续接受单个 `alias`。批量请求传 `aliases` 数组和布尔值 `on`，整批校验、去重后一次持锁更新 `include` 和 `exclude`，只同步一次。没有新增出网地址。
+
+### 14.65 Tripo AI 签到（0.39.15，实验）
+
+- 使用 [Tripo App](https://www.tripo3d.ai/zh/product-doc/app) 的个人账号签到。App 与 Studio 共享余额。免费目录只登记 `kind: checkin`，不向模型池添加 API 额度。
+- `checkin.manual.tripo` 只保存用户选择的站点和手动粘贴的 `ory_kratos_session` 值及账号元数据。每次签到向所选站点的 `/identity/session/refresh` 换取短期 JWT，只在内存里用。两个区域的地址见[出网清单](EGRESS.md)。禁止跟随重定向，失败时不记录上游响应正文。
+- `src/checkin/tripo.ts` 按 Studio 登录流程和 Android 客户端的 CheckinService 请求格式实现。向同区 `/ms/app/api` 发 POST，由 `X-Micro-Method` 区分 `GetCheckinStatus` 和 `Checkin`。已签跳过领取。只在明确返回 `CHECKIN_RESULT_GRANTED` 时记录 `rewardCredits`，已领记 `already`，达到月上限记 `none`，未确认的结果交给调度器稍后重试。
+- 每个账号独立记录结果。重新登录时按 `accountId` 替换对应账号的凭据。成功回包也会带 `error.code = 0`，需要检查错误码和领取结果。
+- 2026-12-31 在国际站用真实账号验证。签到前后 `checkedToday` 从 `false` 变为 `true`，回执奖励 50 积分，Studio 的 `credit.availableCredits` 同步增加 50。余额查询只用于这次发布验证。国内站和连签第 7 天的奖励仅用模拟回包测试。

@@ -2,7 +2,7 @@
 
 # dsh-model
 
-**📅 Daily check-in credits claimed for you (14 products, plus your own) · 🆓 a free pool for eligible official API quotas · 🔁 one address for your models · 🧩 44 built-in sources plus custom endpoints**
+**📅 Daily check-in credits claimed for you (15 products, plus your own) · 🆓 a free pool for eligible official API quotas · 🔁 one address for your models · 🧩 44 built-in sources plus custom endpoints**
 
 Install once and all of this is taken care of. dsh gets a management page; without dsh, the command line does everything.
 
@@ -29,7 +29,7 @@ English · [中文](README.md)
 | Where it works | One OpenAI-compatible endpoint for dsh, editors, scripts and other devices |
 | Sources | **44 built-in sources**: free, subscription, local and pay as you go, plus custom endpoints |
 | Free quota | **Free pool** `free/auto`: eligible official free quotas combined, earlier resets and expirations first; quotas that may switch to paid stay out by default |
-| Check-in | 14 products plus custom services; supports multiple accounts and always-on VPS use |
+| Check-in | 15 products plus custom services; supports multiple accounts and always-on VPS use |
 | Transparency | No model relay server of our own or telemetry; network addresses are listed in the [egress list](docs/EGRESS.md) |
 
 ## 📅 1. Daily check-in: credits land on their own
@@ -52,6 +52,7 @@ English · [中文](README.md)
 | **SenseTime Raccoon** | Paste the browser sign-in (the `xhx_token` cookie, valid 30 days; you are reminded to copy it again before it expires); once expired, "Sign in again" next to the failure lets you paste a new token (replaces the old one when there is a single account) | 300 credits a day; signing in that day keeps them for 7 days instead of 1 |
 | **China Telecom TeleAgent** | Paste the browser sign-in once (the `x-token` cookie on agent.teleai.com.cn); copy it again after signing out there | Claims the daily 100 points in the points club; they only work inside TeleAgent |
 | **Youdao LobsterAI** | Detected automatically (read-only) if the LobsterAI desktop app is installed and signed in here; or click "+ Sign in to Youdao LobsterAI" to authorise once in a browser (paste the callback address back on a VPS), or paste a token | Daily credits gift (100 credits a day) |
+| **Tripo AI** (experimental) | Under "Paste check-in credentials", choose Tripo AI and the Studio site you use. Paste the `ory_kratos_session` cookie value. | [Tripo App](https://www.tripo3d.ai/product-doc/app) usually awards 50 credits daily and 150 on day 7 of a streak. The card shows the actual reward. |
 | **Your own** | "+ Custom check-in service": copy the prompt so the dsh AI looks up the API, paste back its JSON, then paste the Cookie / token | Depends on the service |
 
 - **Automatic by default**: done at a random 5–55 minutes after midnight Beijing time; failures retry an hour later; if the computer was off, it catches up within a minute of starting.
@@ -60,8 +61,16 @@ English · [中文](README.md)
 - **What else this machine can do**: the card lists the supported products not set up here yet, each with "+ Add".
 - **Move it to an always-on VPS**: "Copy check-in accounts to another machine" gives an encrypted text and a code to import on the VPS page (Qoder and Doubao; sign in to WorkBuddy and OfficeAce on the VPS itself, and Trae stays on the computer that has Trae).
 - **Several accounts**: each product can have more than one. In the check-in card's Details: "+ Add a WorkBuddy China account" (approve through a link), "+ Add a WorkBuddy International account" (opens the international authorization page), "+ Sign in to Youdao LobsterAI" and "+ Add another Qoder account"; several Trae installs are checked in once per account automatically.
-- **Paste credentials, check in from a VPS**: Lingxi, DuMate, AStudio, CodeArts, Raccoon, TeleAgent and your custom services take a pasted Cookie / token under "+ Paste check-in credentials" (several accounts each), so the app does not have to be on that machine.
+- **Paste credentials, check in from a VPS**: Lingxi, DuMate, AStudio, CodeArts, Raccoon, TeleAgent, LobsterAI, Tripo AI and your custom services take a pasted Cookie / token under "+ Paste check-in credentials" (several accounts each), so the app does not have to be on that machine.
 - **Check-in only, credits untouched**: they stay on your account for use in each product's own app. Command line: `dsh-model checkin`.
+
+### Setting up Tripo AI check-in (experimental)
+
+We verified version 0.39.15 on a live international account. The Studio balance increased by 50 credits after check-in. We have yet to verify the China site with a live account.
+
+1. Sign in to Tripo Studio on the [China](https://studio.tripo3d.com/) or [international](https://studio.tripo3d.ai/) site with your Tripo App account. In browser developer tools, open Application / Storage → Cookies and copy only the value of `ory_kratos_session`.
+2. Choose **Tripo AI** under Daily check-in → Paste check-in credentials. Select the same site, paste the value and save. This attempts a check-in immediately and follows the Auto setting thereafter. Use "Sign in again" next to the account to update an expired cookie.
+3. Verify the first reward in Tripo App. The app interface can change. Rewards are shared with Studio and tracked separately from the [monthly Studio allowance](https://www.tripo3d.ai/product-doc/studio/getting-started/pricing-credits). [Developer API credits](https://developers.tripo3d.ai/en/docs/introduction) have a separate balance.
 
 ## 🔁 2. Relay: one address, one key, every model
 
@@ -138,7 +147,7 @@ With `DSH_MODEL_SERVICE=none`, the standalone CLI skips service installation. Th
 
 | Section | What it holds |
 |---|---|
-| **Daily check-in** | 11 products checked in automatically every day (or with one click); the card shows what you got today |
+| **Daily check-in** | 15 products checked in automatically every day (or with one click); the card shows what you got today |
 | **Free quota** | Which models are in the `free/auto` pool and the state of each quota (in use / cooling until / charges, not in the pool / not claimed), with "Claim", "Add key", "Look for new" and "+ Add a source" |
 | **Endpoint** | Local and public addresses, each with a Copy button |
 | **Sources** | One switch per provider: on connects (and signs in if needed), off pauses and keeps the sign-in. Each row is tagged Free / Free · limited / Paid and shows plan usage with reset countdowns, or remaining credits and the next batch to expire; a used-up plan shows when it comes back |
@@ -216,7 +225,7 @@ dsh-model only connects; it provides no quota of its own.
 | `sources` | Sources: switch, cost, sign-in state, usage |
 | `source enable\|disable\|logout <source>` | Turn on (signing in if needed) / off / sign out |
 | `key list\|add\|revoke\|rotate <name>` | Access keys, one per device |
-| `checkin` | Check in now (11 products and your custom services; automatic daily by default) |
+| `checkin` | Check in now (15 products and your custom services; automatic daily by default) |
 | `free [discover\|optin <source> <cap>\|optout <source>\|add <name> <url> <key> [--free <cycle>]]` | Free quota: overview, look for new ones, put a charging quota in the pool, add your own source |
 | `combo list\|add <name> <model…>\|remove <id>` | Combos: try several models in order |
 | `failures` | Failed requests in the last 24 hours, with advice |

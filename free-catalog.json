@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-04 20:00",
+  "updatedAt": "2026-12-31 10:50",
   "entries": [
     {
       "id": "modelscope-daily",
@@ -649,6 +649,19 @@
       "url": "https://agent.xfyun.cn/",
       "verifiedAt": "2026-11-12",
       "brand": "iflytek"
+    },
+    {
+      "id": "checkin-tripo",
+      "kind": "checkin",
+      "checkin": "tripo",
+      "cycle": "daily",
+      "name": "Tripo AI 每日签到",
+      "nameEn": "Tripo AI daily check-in",
+      "amount": "每天 50 积分，连签第 7 天 150 积分，可在 App 和 Studio 使用",
+      "amountEn": "50 credits a day, 150 on day 7 of a streak, for the app and Studio",
+      "charges": false,
+      "url": "https://www.tripo3d.ai/zh/product-doc/app",
+      "verifiedAt": "2026-12-31"
     }
   ]
 }
